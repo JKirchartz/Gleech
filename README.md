@@ -250,6 +250,19 @@ npm run build
 
 ---
 
+## GitHub Hosting & Deployment (`/docs`)
+
+Gleech is hosted on GitHub Pages using the **`/docs`** directory on the `main` branch.
+
+### Why `/docs` instead of Root (`/`) or `_site`:
+1. **Keeps the Root Directory Uncluttered**: Production bundles consist of compiled, minified, and content-hashed assets (`docs/assets/main-[hash].js`, `docs/assets/gleech.worker-[hash].js`). Serving from `/docs` keeps the root repository directory clean and focused on original source files (`src/`, `.svelte` components, configs, and test suites) rather than mixing them with distribution artifacts.
+2. **Native GitHub Pages Branch Support**: GitHub Pages natively recognizes and serves sites from either `/` (root) or `/docs` on your publishing branch. Arbitrary folders like `_site` are not supported for direct branch-based hosting without custom CI runners.
+3. **Zero-Friction Hosting**: Using `/docs` allows direct, instant hosting via **Settings → Pages → Source: Deploy from a branch (`/docs`)** without waiting on GitHub Actions workflows or debugging runner environment deprecations.
+4. **Automated Build Sync**: Running `npm run build` compiles the web applications via Vite, writes `.nojekyll` (which instructs GitHub Pages to serve all files as static assets without Jekyll filtering), and mirrors the complete production build into `/docs/`.
+5. **Subpath-Agnostic Assets**: All build assets and script links use relative paths (`./`), guaranteeing that Gleech functions identically whether loaded at `https://jkirchartz.com/Gleech/`, a custom subdomain, or `https://<username>.github.io/Gleech/`.
+
+---
+
 ## License & Credits
 
 - Based on Nolan Caudill's [3bitdither](https://github.com/mncaudill/3bitdither) (MIT License).
