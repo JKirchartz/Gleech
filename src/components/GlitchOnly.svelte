@@ -68,7 +68,7 @@
   <button type="button" id="sample_btn" on:click={loadSample}>Load Sample Image</button>
 
   {#if isProcessing}
-    <div style="margin: 0.5em 0; padding: 0.5em; background: #333; color: #7de; border-radius: 4px; font-size: 0.9em; font-family: monospace;">
+    <div class="worker-progress-status">
       Worker Pool Progress: {results.length} / 15 glitch iterations ({progress}%)
     </div>
   {/if}

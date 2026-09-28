@@ -370,7 +370,15 @@ var gleech = (function(gleech) {
    * @param {ImageData} imageData - Target canvas image data
    * @returns {ImageData} Unmodified image data
    */
-  gleech.getColors = function getColors(e){var t=new Uint32Array(e.data.buffer);e.height,e.width,console.log(t[0].toString(16)),console.log((~t[0]|4278190080).toString(16));for(var n=8;n--;)console.log(u(t).toString(16));return e};
+  gleech.getColors = function getColors(e) {
+    if (e && e.data && e.data.buffer) {
+      var t = new Uint32Array(e.data.buffer);
+      if (typeof console !== 'undefined' && console.log) {
+        console.log('Sample color:', t[0] !== undefined ? t[0].toString(16) : '0');
+      }
+    }
+    return e;
+  };
 
   /**
    * Clustered mosaic decimation with primary color tinting.

@@ -8,6 +8,7 @@
  */
 
 import { gleech } from '../core/gleech-engine.js';
+import { isDebug } from '../core/debug.js';
 
 /**
  * Worker pool managing background Web Workers for parallel glitch rendering.
@@ -132,7 +133,8 @@ class GlitchWorkerPool {
         width: task.width,
         height: task.height,
         options: task.options,
-        useOffscreen: task.useOffscreen !== false
+        useOffscreen: task.useOffscreen !== false,
+        debug: isDebug()
       };
 
       // Transfer ArrayBuffer ownership to avoid structured clone copy overhead

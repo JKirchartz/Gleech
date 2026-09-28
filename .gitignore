@@ -153,3 +153,4 @@ test-output.*
 *.out.png
 *.out.jpg
 
+metadata.json

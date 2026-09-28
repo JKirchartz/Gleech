@@ -11,8 +11,15 @@
 import { gleech } from '../core/gleech-engine.js';
 
 self.onmessage = async function(e) {
-  const { id, algorithm, buffer, width, height, options, useOffscreen } = e.data;
+  const { id, algorithm, buffer, width, height, options, useOffscreen, debug } = e.data;
   const startTime = performance.now();
+
+  if (!debug) {
+    self.console = self.console || {};
+    self.console.log = () => {};
+    self.console.info = () => {};
+    self.console.debug = () => {};
+  }
 
   try {
     if (typeof gleech[algorithm] !== 'function') {

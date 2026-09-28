@@ -1,15 +1,66 @@
----
-layout: template
----
-
-<h1>Glitch Cruiser</h1>
-<p>When you upload an image it appears in the center surrounded by glitchy alternatives.
-    If one of these images suits your fancy, click on it and it will become the new source for the
-    next round of glitches. If you do not like any of the suggested glitches, click on the center
-    image, and the alternatives will change, but your source will not.</p>
-<div id="form">
-    <input type="file" id="uploader">
-    <label>Enable experimental functions? <input type="checkbox" id="experimental" /></label>
-</div>
-<div id="output"></div>
-<script src="js/cruiser.js"></script>
+<!DOCTYPE HTML>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>Glitch Cruiser - Glitchy3bitDither</title>
+    <link media="all" rel="stylesheet" href="style.css" type="text/css" />
+    <script src="GlitchyDither.js" type="text/javascript"></script>
+  </head>
+  <body id="GlitchCruiser">
+    <header>
+      <h1>Glitchy3bitDither</h1>
+      <nav>
+        <a class="index" href="index.html">Demo</a>
+        <a class="glitch" href="glitch.html">Glitch Only</a>
+        <a class="GlitchCruiser" href="GlitchCruiser.html">Glitch Cruiser</a>
+        <a class="GlitchChooser" href="GlitchChooser.html">Glitch Chooser</a>
+        <a class="Documentation" href="gleech.js.html">Documentation</a>
+      </nav>
+      <a href="#" id="info_btn">i</a>
+    </header>
+    <div id="info">
+      <span>
+        <h1>Glitchy3bitDither</h1>
+        <p>This is a utility to mutilate images in unpredictable ways. It can randomly choose between algorithms, and many algorithms randomly mutate themselves.
+          You can choose different encodings, effects, and emulate several glitch techniques, resulting in aleatoric new images and hidden configurations.</p>
+        <p style="font-size:1.25em"> If you like it, and want to support further development please <a href="https://www.paypal.me/JKirchartz/5">buy me a beer</a> or better yet, <a href="http://www.amazon.com/gp/registry/wishlist/3GSO7QPHQCDPJ/">a book</a></p>
+        <p>Check out some curated images at <a href="http://glitches.jkirchartz.com/">glitches.jkirchartz.com</a></p>
+        <p>This runs completely client-side, using the FileReader and canvas APIs, your image isn't being uploaded to any server. If you have a decent browser, this should work. Also, you can right-click and save the result of the processing.</p>
+        <p>Based on Nolan Caudill's <a href="https://github.com/mncaudill/3bitdither">3bitdither</a></p>
+        <p>Heavily modified by JKirchartz, <a href="https://github.com/jkirchartz/Glitchy3bitdither">code on github</a>, send me a PR</p>
+        <p>Experimental functions may not be 100% stable, this is a work in progress.</p>
+        <a href="#" id="close_btn">×</a>
+      </span>
+    </div>
+    <main>
+      <h1>Glitch Cruiser</h1>
+      <p>When you upload an image it appears in the center surrounded by glitchy alternatives.
+        If one of these images suits your fancy, click on it and it will become the new source for the
+        next round of glitches. If you do not like any of the suggested glitches, click on the center
+        image, and the alternatives will change, but your source will not.</p>
+      <div id="form">
+        <input type="file" id="uploader">
+        <label>Enable experimental functions? <input type="checkbox" id="experimental" /></label>
+      </div>
+      <div id="output"></div>
+    </main>
+    <script src="js/cruiser.js"></script>
+    <script>
+      window.onload = function() {
+        var info = document.getElementById('info'),
+            info_btn = document.getElementById('info_btn'),
+            close_btn = document.getElementById('close_btn');
+        function modal(e) {
+          if (e && e.preventDefault) e.preventDefault();
+          info.classList.toggle('on');
+          return false;
+        }
+        info_btn.onclick = modal;
+        close_btn.onclick = modal;
+        info.onclick = function(e) {
+          if (e.target.id === "info") info.classList.remove('on');
+        };
+      };
+    </script>
+  </body>
+</html>

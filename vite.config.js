@@ -26,6 +26,11 @@ export default defineConfig({
         cruiser: resolve(import.meta.dirname, 'GlitchCruiser.html'),
         chooser: resolve(import.meta.dirname, 'GlitchChooser.html'),
         docs: resolve(import.meta.dirname, 'gleech.js.html')
+      },
+      output: {
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash].[ext]'
       }
     }
   },

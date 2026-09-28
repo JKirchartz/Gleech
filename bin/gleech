@@ -44,15 +44,20 @@ Usage:
 
 Examples:
   gleech theWorks photo.jpg glitched.png
+  gleech theWorks photo.jpg glitched.png -v
   gleech pixelFunk photo.jpg funky.png 8
   gleech ditherFloydSteinberg photo.jpg dithered.png
-  gleech photo.jpg output.png DrumrollHorizontal
+  gleech photo.jpg output.png DrumrollHorizontal --verbose
+
+Options:
+  -v, --verbose       Enable verbose progress output (quiet by default)
+  -V, --version       Show version number
+  -h, --help          Show this help message
 
 Commands:
   list                List all available algorithms grouped by category
   info <algorithm>    Show details and parameters for a specific algorithm
   help, -h, --help    Show this help message
-  -v, --version       Show version number
 `);
 }
 
@@ -132,10 +137,13 @@ function printInfo(op) {
  *
  * @param {string} input - Path to source image
  * @param {string} output - Path to write output image
+ * @param {string} input - Path to source image
+ * @param {string} output - Path to write output image
  * @param {string} op - Algorithm name
  * @param {string[]} [rawParams=[]] - Raw command-line parameter tokens
+ * @param {boolean} [verbose=false] - Whether to print verbose progress logs
  */
-async function executeGlitch(input, output, op, rawParams = []) {
+async function executeGlitch(input, output, op, rawParams = [], verbose = false) {
   try {
     const algorithm = op || 'theWorks';
 
@@ -177,16 +185,28 @@ async function executeGlitch(input, output, op, rawParams = []) {
       }
     }
 
-    console.log(`[gleech] Loading: ${input}`);
+    if (verbose) {
+      console.log(`[gleech] Loading: ${input}`);
+    }
     const startTime = performance.now();
     const image = await gleech.read(input);
     const width = image.bitmap.width;
     const height = image.bitmap.height;
 
-    console.log(`[gleech] Applying "${algorithm}" on ${width}x${height}px image...`);
+    if (verbose) {
+      console.log(`[gleech] Applying "${algorithm}" on ${width}x${height}px image...`);
+    }
 
-    // Execute glitch algorithm
-    image[algorithm](options);
+    // Execute glitch algorithm (suppress engine-level debug console.logs if not verbose)
+    const origLog = console.log;
+    if (!verbose) {
+      console.log = () => {};
+    }
+    try {
+      image[algorithm](options);
+    } finally {
+      console.log = origLog;
+    }
 
     const sub = (algorithm === 'theWorks' && gleech.theWorks && gleech.theWorks.lastSelected)
       ? gleech.theWorks.lastSelected
@@ -194,14 +214,16 @@ async function executeGlitch(input, output, op, rawParams = []) {
         ? gleech.randomGlitch.lastSelected
         : null;
 
-    if (sub && sub.length > 0) {
+    if (verbose && sub && sub.length > 0) {
       console.log(`[gleech] ${algorithm} applied ${sub.length} glitches: ${sub.join(', ')}`);
     }
 
     // Save result to disk
     await image.writeAsync(output);
     const duration = Math.round((performance.now() - startTime) * 10) / 10;
-    console.log(`[gleech] Glitched image saved to ${output} (${duration}ms)`);
+    if (verbose) {
+      console.log(`[gleech] Glitched image saved to ${output} (${duration}ms)`);
+    }
   } catch (err) {
     console.error(`[gleech] Failure:`, err.message || err);
     process.exit(1);
@@ -212,15 +234,30 @@ async function executeGlitch(input, output, op, rawParams = []) {
  * Command-line entry point dispatcher.
  */
 async function main() {
-  const args = process.argv.slice(2);
+  const rawArgs = process.argv.slice(2);
 
-  if (args.length === 0 || args[0] === '-h' || args[0] === '--help' || args[0] === 'help') {
+  if (rawArgs.length === 0 || rawArgs[0] === '-h' || rawArgs[0] === '--help' || rawArgs[0] === 'help') {
     printHelp();
     process.exit(0);
   }
 
-  if (args[0] === '-v' || args[0] === '--version') {
+  // Version flag check:
+  // If explicitly -V or --version, or if -v is passed alone with no other parameters
+  if (rawArgs.length === 1 && (rawArgs[0] === '-v' || rawArgs[0] === '-V' || rawArgs[0] === '--version')) {
     console.log(`v${pkg.version}`);
+    process.exit(0);
+  }
+  if (rawArgs[0] === '-V' || rawArgs[0] === '--version') {
+    console.log(`v${pkg.version}`);
+    process.exit(0);
+  }
+
+  // Detect and extract verbose flag (-v or --verbose)
+  const verbose = rawArgs.includes('-v') || rawArgs.includes('--verbose');
+  const args = rawArgs.filter(a => a !== '-v' && a !== '--verbose');
+
+  if (args.length === 0) {
+    printHelp();
     process.exit(0);
   }
 
@@ -248,7 +285,7 @@ async function main() {
       console.error('[gleech] Error: Missing input or output file.\nUsage: gleech glitch <input> <output> [algorithm] [parameters...]');
       process.exit(1);
     }
-    await executeGlitch(input, output, op, params);
+    await executeGlitch(input, output, op, params, verbose);
     process.exit(0);
   }
 
@@ -262,7 +299,7 @@ async function main() {
       console.error(`[gleech] Error: Missing input or output file for algorithm "${op}".\nUsage: gleech ${op} <input> <output> [parameters...]`);
       process.exit(1);
     }
-    await executeGlitch(input, output, op, params);
+    await executeGlitch(input, output, op, params, verbose);
     process.exit(0);
   }
 
@@ -283,7 +320,7 @@ async function main() {
       }
     }
 
-    await executeGlitch(input, output, op, params);
+    await executeGlitch(input, output, op, params, verbose);
     process.exit(0);
   }
 

@@ -1,3 +1,5 @@
+import './core/debug.js';
+import '../style.css';
 import './components/GlitchCanvas.svelte';
 import './components/GlitchCruiser.svelte';
 import './components/GlitchChooser.svelte';
@@ -6,11 +8,14 @@ import './components/GlitchDialog.svelte';
 import './components/GlitchDocs.svelte';
 import { gleech } from './core/gleech-engine.js';
 import { workerPool } from './workers/worker-pool.js';
+import { isDebug, applyDebugMode } from './core/debug.js';
 
 // Attach gleech to window for developer console and backward compatibility
 if (typeof window !== 'undefined') {
   window.gleech = gleech;
   window.glitchWorkerPool = workerPool;
+  window.gleech.isDebug = isDebug;
+  window.gleech.setDebug = applyDebugMode;
 
   // Set active nav highlighting matching style.css:
   // e.g., body#Documentation, body#glitch, body#GlitchCruiser, body#GlitchChooser

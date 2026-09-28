@@ -68,14 +68,14 @@
   }
 </script>
 
-<div class="glitch-canvas-wrapper" style="display:inline-block;position:relative;">
+<div class="glitch-canvas-wrapper">
   {#if processing}
-    <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.7);color:#fff;padding:4px 8px;border-radius:4px;font-size:12px;">
+    <div class="glitch-canvas-rendering">
       Rendering ({algorithm})...
     </div>
   {/if}
   {#if errorMsg}
-    <div style="color:#f66;font-size:12px;">{errorMsg}</div>
+    <div class="glitch-canvas-error">{errorMsg}</div>
   {/if}
-  <canvas bind:this={canvasEl} aria-label={alt} style="display:inline-block;max-width:100%;image-rendering:pixelated;"></canvas>
+  <canvas bind:this={canvasEl} aria-label={alt}></canvas>
 </div>
