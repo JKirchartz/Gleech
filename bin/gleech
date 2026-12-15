@@ -19,13 +19,14 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 
 const algorithmCategories = gleech.categories || {
   presets: ['theWorks', 'randomGlitch', 'glitch', 'preset1', 'preset2', 'preset3', 'preset4'],
-  jpegCorrupt: ['jpegBlockRot', 'mosquitoRings', 'chromaBleed420', 'huffmanSlip', 'nyquistPoison', 'restartMarkerDrop', 'quantizeCrush', 'subsamplingShear'],
-  digitalTV: ['ghostBlocks', 'tsPacketLoss', 'macroblockFreeze', 'digitalArtifacts'],
-  analogCRT: ['DrumrollHorizontal', 'DrumrollVertical', 'DrumrollHorizontalWave', 'DrumrollVerticalWave', 'vcrTracking', 'verticalHold', 'antennaGhost', 'interlaceJitter'],
-  dithering: ['ditherFloydSteinberg', 'ditherAtkinsons', 'ditherBayer', 'ditherBayer3', 'dither8Bit', 'ditherHalftone', 'ditherBitmask', 'ditherRandom', 'ditherRandom3'],
-  pixelSorting: ['pixelFunk', 'superPixelFunk', 'sort', 'shortsort', 'shortdumbsort', 'slicesort', 'sortStripe', 'sortRows', 'randomSortRows', 'dumbSortRows', 'pixelSort'],
-  geometry: ['slice', 'slice2', 'slice3', 'superSlice', 'superSlice2', 'scanlines', 'focusImage', 'fractal', 'fractal2', 'fractalGhosts', 'fractalGhosts2', 'fractalGhosts3', 'fractalGhosts4'],
-  colorShifts: ['rgb_glitch', 'superShift', 'colorShift', 'colorShift2', 'redShift', 'greenShift', 'blueShift', 'invert']
+  jpegCorrupt: ['jpegBlockRot', 'mosquitoRings', 'chromaBleed420', 'huffmanSlip', 'nyquistPoison', 'restartMarkerDrop', 'quantizeCrush', 'subsamplingShear', 'ghostBlocks', 'haarWaveletCorrupt', 'phaseSpectrumGlitch', 'radonSinogram', 'fftHologramFilter'],
+  digitalTV: ['tsPacketLoss', 'macroblockFreeze', 'digitalArtifacts', 'datamoshBloom', 'attributeClash', 'teletextMosaic', 'amigaHam6'],
+  analogCRT: ['DrumrollHorizontal', 'DrumrollVertical', 'DrumrollHorizontalWave', 'DrumrollVerticalWave', 'vcrTracking', 'verticalHold', 'antennaGhost', 'interlaceJitter', 'ntscRainbow', 'crtPhosphorMask', 'analogVideoFeedback', 'ruttEtraSynth', 'anamorphicGlare', 'apple2NtscArtifact'],
+  dithering: ['ditherFloydSteinberg', 'ditherAtkinsons', 'ditherBayer', 'ditherBayer3', 'dither8Bit', 'ditherHalftone', 'ditherBitmask', 'ditherRandom', 'ditherRandom3', 'ditherRiemersma', 'ditherBlueNoise', 'gameBoyLcd', 'guillocheEngrave', 'cgaPalette4Color'],
+  pixelSorting: ['pixelFunk', 'superPixelFunk', 'sort', 'shortsort', 'shortdumbsort', 'slicesort', 'sortStripe', 'sortRows', 'randomSortRows', 'dumbSortRows', 'pixelSort', 'edgePixelSort', 'edgeMotionSort', 'meltSort', 'extremeEdgeMotionSort', 'extremeMeltSort', 'edgeCascadeSort', 'diagonalPixelSort', 'polarPixelSort', 'anisotropicFlowSort', 'voronoiPixelSort', 'sierpinskiXorSort'],
+  geometry: ['slice', 'slice2', 'slice3', 'superSlice', 'superSlice2', 'scanlines', 'focusImage', 'fractal', 'fractal2', 'fractalGhosts', 'fractalGhosts2', 'fractalGhosts3', 'fractalGhosts4', 'quadtreeShatter', 'voronoiShatter', 'seamCarveMelt', 'slitScanWarp', 'complexOrbitWarp', 'kuwaharaOilMelt', 'curlFluidMarbling', 'conformalDroste', 'kaleidoscopeFold', 'waveCaustics', 'peronaMalikDiffusion', 'lineIntegralConv'],
+  colorShifts: ['rgb_glitch', 'superShift', 'colorShift', 'colorShift2', 'redShift', 'greenShift', 'blueShift', 'invert', 'radialChromaticAberration', 'bitPlaneXor', 'clutScramble', 'deepDreamApprox', 'liquidChrome', 'solarizeMackie', 'oklchHarmonizer'],
+  databending: ['databend', 'headerShear', 'bytebeatRaster', 'audioEchoBend', 'pngFilterRunaway', 'hilbertCurveBend', 'cellularAutomataBend', 'reactionDiffusionCorrupt', 'physarumSlime', 'lichtenbergArcs', 'conwayLifeGlitch']
 };
 
 /**
@@ -75,7 +76,8 @@ function printList() {
     dithering: 'Dithering',
     pixelSorting: 'Pixel Sorting',
     geometry: 'Geometry & Slicing',
-    colorShifts: 'Color Shifts'
+    colorShifts: 'Color Shifts',
+    databending: 'Databending & Raw Byte Manipulation'
   };
 
   for (const [catKey, list] of Object.entries(algorithmCategories)) {

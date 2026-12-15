@@ -17,9 +17,12 @@
 
   let isGenerating = false;
   let originalDataUrl = '';
+  let sampleDataUrl = '';
   let currentCenterDataUrl = '';
   let tiles = []; // 9 display-only tiles: index 4 is center source, 0-3 and 5-8 are mutated variations
   let seqCounter = 0;
+  let originalSeqStart = 0;
+  let isOriginalGrid = false;
   let activeTileId = null;
   let activeGenerationId = 0;
   let tileDebounceTimers = {};
@@ -27,6 +30,7 @@
 
   function handlePreImportChange() {
     setPreImportDatabend(preImportTechnique);
+    sampleDataUrl = '';
   }
 
   function clearTileTimers() {
@@ -61,31 +65,41 @@
     const loaded = await loadImageFromFile(file);
     originalDataUrl = loaded.dataUrl;
     currentCenterDataUrl = loaded.dataUrl;
+    originalSeqStart = seqCounter;
     const transientImageData = loaded.imageData;
     loaded.imageData = null;
-    await generateGrid(transientImageData);
+    await generateGrid(transientImageData, { isOriginal: true });
   }
 
   async function loadSample() {
+    if (isGenerating) return;
+    if (sampleDataUrl && currentCenterDataUrl === sampleDataUrl && tiles.length > 0) return;
+    const sample = createDefaultTestImage(200, 200);
+    sampleDataUrl = sample.dataUrl;
+    if (currentCenterDataUrl === sampleDataUrl && tiles.length > 0) {
+      sample.imageData = null;
+      return;
+    }
     clearTileTimers();
     activeTileId = null;
-    const sample = createDefaultTestImage(200, 200);
     originalDataUrl = sample.dataUrl;
     currentCenterDataUrl = sample.dataUrl;
+    originalSeqStart = seqCounter;
     const transientImageData = sample.imageData;
     sample.imageData = null;
-    await generateGrid(transientImageData);
+    await generateGrid(transientImageData, { isOriginal: true });
   }
 
   async function resetToOriginal() {
-    if (!originalDataUrl || isGenerating || currentCenterDataUrl === originalDataUrl) return;
+    if (!originalDataUrl || isGenerating || (isOriginalGrid && currentCenterDataUrl === originalDataUrl)) return;
     clearTileTimers();
     activeTileId = null;
     currentCenterDataUrl = originalDataUrl;
-    await generateGrid();
+    seqCounter = originalSeqStart;
+    await generateGrid(null, { isOriginal: true });
   }
 
-  async function generateGrid(preDecodedImageData = null) {
+  async function generateGrid(preDecodedImageData = null, { isOriginal = false } = {}) {
     if (!currentCenterDataUrl && !preDecodedImageData) return;
     clearTileTimers();
     const genId = ++activeGenerationId;
@@ -172,6 +186,7 @@
       }
 
       tiles = newTiles;
+      isOriginalGrid = Boolean(isOriginal);
     } catch (err) {
       console.error('Error generating Glitch Cruiser grid:', err);
     } finally {
@@ -232,6 +247,7 @@
       }
       tile.dataUrl = resultToDataUrl(res);
       tile.error = '';
+      isOriginalGrid = false;
       res = null;
     } catch (err) {
       console.error(`Error re-rendering ${tile.algorithm}:`, err);
@@ -317,7 +333,9 @@
     activeGenerationId++;
     clearTileTimers();
     originalDataUrl = '';
+    sampleDataUrl = '';
     currentCenterDataUrl = '';
+    isOriginalGrid = false;
     tiles = [];
   });
 </script>
@@ -344,13 +362,21 @@
     </select>
   </div>
 
-  <button type="button" id="sample_btn" on:click={loadSample} disabled={isGenerating}>Load Sample Image</button>
+  <button
+    type="button"
+    id="sample_btn"
+    on:click={loadSample}
+    disabled={isGenerating || (Boolean(sampleDataUrl) && currentCenterDataUrl === sampleDataUrl && tiles.length > 0)}
+    title={Boolean(sampleDataUrl) && currentCenterDataUrl === sampleDataUrl ? 'Sample image is already the center source' : 'Load the built-in sample image'}
+  >
+    Load Sample Image
+  </button>
   <button
     type="button"
     id="reset_original_btn"
     on:click={resetToOriginal}
-    disabled={!originalDataUrl || currentCenterDataUrl === originalDataUrl || isGenerating}
-    title="Restore the original uploaded or sample image to the center tile"
+    disabled={!originalDataUrl || isGenerating || (isOriginalGrid && currentCenterDataUrl === originalDataUrl)}
+    title="Restore the original center image and its original 8 surrounding glitches"
   >
     Reset to Original
   </button>

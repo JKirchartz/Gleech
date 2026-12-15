@@ -146,10 +146,69 @@
     invert: { category: 'shift', desc: 'Inverts all RGB pixel values (255 - value) producing negative exposure.' },
 
     edgePixelSort: { category: 'sort', desc: 'Sobel-guided threshold sort that confines pixel streaks to organic boundary contours.' },
+    edgeMotionSort: { category: 'sort', desc: 'One-sided Sobel edge sorter that trails pixels left-to-right like directional motion blur while keeping the other side sharp.' },
+    meltSort: { category: 'sort', desc: 'Top-to-bottom vertical edge melter dripping pixels downward in organic curtains beneath detected contours.' },
+    extremeEdgeMotionSort: { category: 'sort', desc: 'High-sensitivity one-sided edge sorter blasting long motion-blur streaks across the frame while keeping the opposite edge crisp.' },
+    extremeMeltSort: { category: 'sort', desc: 'Deep full-bleed vertical edge melter liquefying contours into viscous stalactite waterfalls.' },
+    edgeCascadeSort: { category: 'sort', desc: 'Compound two-axis extreme edge sort combining top-to-bottom melting with left-to-right kinetic shearing.' },
     databend: { category: 'databend', desc: 'Universal databending bridge converting pixels to raw uncompressed byte buffer for audio-inspired DSP or header stride shear.' },
     headerShear: { category: 'databend', desc: 'Corrupts declared DIB width in the file header, forcing decoder to wrap scanlines diagonally.' },
     bytebeatRaster: { category: 'databend', desc: 'Treats pixel bytes as 8-bit PCM audio, applying algorithmic bytebeat math equations across raster.' },
-    audioEchoBend: { category: 'databend', desc: 'Simulates opening image as raw PCM in Audacity with multi-pass delay and feedback decay.' }
+    audioEchoBend: { category: 'databend', desc: 'Simulates opening image as raw PCM in Audacity with multi-pass delay and feedback decay.' },
+
+    radialChromaticAberration: { category: 'shift', desc: 'Radial lens chromatic aberration warping Red, Green, and Blue outward from center with optional spectral twist.' },
+    bitPlaneXor: { category: 'shift', desc: 'Rotates, slices, Gray-decodes, or XOR-scrambles individual pixel bit-planes across channels and scanlines.' },
+    clutScramble: { category: 'shift', desc: 'Quantizes pixels to an indexed color palette and mutates only the Color Look-Up Table entries.' },
+    ntscRainbow: { category: 'drumroll', desc: 'Composite YIQ NTSC modulation causing sharp edges and fine detail to bleed false rainbow chroma & dot crawl.' },
+    crtPhosphorMask: { category: 'drumroll', desc: 'RGB Trinitron aperture grille, delta shadow-mask, and slot-mask phosphor subpixels with halation & tube curvature.' },
+    diagonalPixelSort: { category: 'sort', desc: 'Sweeps parallel scanlines at any angle and sorts spans using luminance, hue, saturation, channel, or per-span cycling methods.' },
+    polarPixelSort: { category: 'sort', desc: 'Polar-coordinate pixel sorting along concentric rings or radial rays with selectable or per-ring/ray sort methods.' },
+    datamoshBloom: { category: 'digitaltv', desc: 'Estimates local gradient motion vectors and iteratively advects macroblocks without clearing frames.' },
+    haarWaveletCorrupt: { category: 'jpeg', desc: 'Multi-level 2D Haar wavelet transform (JPEG2000-style) dropping, quantizing, or inverting detail sub-bands.' },
+    quadtreeShatter: { category: 'slice', desc: 'Variance-driven recursive quadtree subdivision that averages, mirrors, inverts, or swaps leaf blocks.' },
+    voronoiShatter: { category: 'slice', desc: 'Jump-flood cellular Voronoi crystal shatter displacing shard interiors with highlighted facet seams.' },
+    seamCarveMelt: { category: 'slice', desc: 'Iteratively removes lowest-energy Sobel seams and stretches the remaining geometry into surreal warps.' },
+    slitScanWarp: { category: 'slice', desc: 'Progressive spatial-temporal slit-scan phase displacement creating elastic ribbon and spiral warps.' },
+    ditherRiemersma: { category: 'dither', desc: 'Riemersma dithering diffusing quantization error along a Hilbert space-filling curve without worm artifacts.' },
+    pngFilterRunaway: { category: 'databend', desc: 'Injects faults into PNG scanline prediction residuals (Sub/Up/Average/Paeth) triggering runaway rainbow cascades.' },
+    hilbertCurveBend: { category: 'databend', desc: 'Re-indexes pixels along a 1D Hilbert or Z-order curve, bends the stream, and unwraps into fractal tilings.' },
+    cellularAutomataBend: { category: 'databend', desc: 'Seeds Wolfram 1D elementary cellular automata (Rules 30/90/110) from image contours for fractal XOR interference.' },
+
+    deepDreamApprox: { category: 'shift', desc: 'Procedural DeepDream approximation using multi-octave Gabor/DoG pareidolia gradient ascent and opponent-hue amplification.' },
+    analogVideoFeedback: { category: 'drumroll', desc: 'Simulates CRT camera-at-monitor video feedback loops with recursive zoom, spiral rotation, hue cycling, and bloom.' },
+    phaseSpectrumGlitch: { category: 'jpeg', desc: 'Transforms channels with a 2D Cooley-Tukey FFT and quantizes, shifts, swaps, or notches Fourier phase spectra.' },
+    anisotropicFlowSort: { category: 'sort', desc: 'Follows smoothed gradient-tangent streamlines with curl noise, sorting along flowing liquid contours with selectable or per-flow methods.' },
+    reactionDiffusionCorrupt: { category: 'databend', desc: 'Seeds a Gray-Scott 2-chemical Turing PDE from image edges to grow organic coral and mitosis interference.' },
+    complexOrbitWarp: { category: 'slice', desc: 'Iterates Julia complex-plane orbits (z = z² + c) to warp texture coordinates into fractal orbit-trap folds.' },
+
+    ruttEtraSynth: { category: 'drumroll', desc: 'Analog Rutt-Etra video-synth extruding horizontal scanlines upward by luminance in 3D perspective.' },
+    anamorphicGlare: { category: 'drumroll', desc: 'Thresholded specular highlight extractor casting wide horizontal cyan, amber, or magenta anamorphic lens streaks.' },
+    attributeClash: { category: 'digitaltv', desc: 'Restricts every 8×8 tile to two hardware colors (ink & paper) with Bayer dithering for authentic ZX Spectrum color clash.' },
+    ditherBlueNoise: { category: 'dither', desc: 'Tiled 32×32 Void-and-Cluster blue-noise dithering for organic film-grain stippling without grid patterns.' },
+    gameBoyLcd: { category: 'dither', desc: '4-shade DMG olive, Pocket gray, or Virtual Boy red ordered Bayer dithering with visible LCD dot-matrix gaps.' },
+    kuwaharaOilMelt: { category: 'slice', desc: 'Quadrant-variance Kuwahara filter (summed-area accelerated) melting noisy textures into glossy acid-paint slabs.' },
+    curlFluidMarbling: { category: 'slice', desc: 'Divergenceless curl-noise advection swirling pixels like Ebru water marbling without tearing.' },
+    liquidChrome: { category: 'shift', desc: 'Converts Sobel gradients into 3D surface normals lit by metallic lights and thin-film soap-bubble iridescence.' },
+    solarizeMackie: { category: 'shift', desc: 'Darkroom Sabattier tonal reversal folded at midtones with bright Mackie chemical-exhaustion contour halos.' },
+
+    conformalDroste: { category: 'slice', desc: 'Log-polar conformal mapping (w = alpha ln z) winding pixels into an infinite Escher-style Droste spiral.' },
+    kaleidoscopeFold: { category: 'slice', desc: 'Dihedral Coxeter kaleidoscope folding polar sectors across symmetry planes into crystalline mandalas.' },
+    waveCaustics: { category: 'slice', desc: 'Evolves a 2D damped wave PDE seeded by image edges and refracts colors with sparkling water caustics.' },
+    peronaMalikDiffusion: { category: 'slice', desc: 'Perona-Malik edge-stopping anisotropic diffusion smoothing flat areas like porcelain while keeping contours crisp.' },
+    lineIntegralConv: { category: 'slice', desc: 'Line Integral Convolution integrating image colors and fiber grain along smoothed contour tangent streamlines.' },
+    physarumSlime: { category: 'databend', desc: 'Chemotactic Physarum slime-mold swarm steering toward bright pixels to weave glowing vascular networks.' },
+    lichtenbergArcs: { category: 'databend', desc: 'Dielectric breakdown simulation growing fractal Lichtenberg lightning arcs through low-resistance dark paths.' },
+    radonSinogram: { category: 'jpeg', desc: 'Medical CT Radon transform projecting slices along X-ray angles, corrupting sinogram bands, and backprojecting ghosts.' },
+    guillocheEngrave: { category: 'dither', desc: 'Banknote sinusoidal guilloche line & shadow crosshatch engraving modulating stroke weight with luminance.' },
+    oklchHarmonizer: { category: 'shift', desc: 'Perceptual OkLab/OkLCh colorizer snapping hues to triadic, complementary, split, or golden-ratio attractors.' },
+    voronoiPixelSort: { category: 'sort', desc: 'Jump-Flood Voronoi polygon tessellation sorting each shard with its own per-cell method (luma, hue, saturation, RGB, uint32, dumbsort) and axis.' },
+    sierpinskiXorSort: { category: 'sort', desc: 'Partitions scanlines using Pascal/Sierpinski bitwise masks ((x & y) === 0 or carpet) and sorts inside voids with selectable or per-void methods.' },
+    fftHologramFilter: { category: 'jpeg', desc: '2D FFT spectral filter reconstructing phase-only edge holograms, 4-fold Fourier symmetry, or frequency bandpass rings.' },
+    cgaPalette4Color: { category: 'dither', desc: '1981 IBM CGA Mode 4 4-color Bayer dithering with cyan/magenta/white and red/green/brown hardware palettes.' },
+    apple2NtscArtifact: { category: 'drumroll', desc: 'Apple II HGR 1-bit Bayer bitstream decoded via 3.58MHz NTSC phase artifacts into Violet/Green and Blue/Orange.' },
+    teletextMosaic: { category: 'digitaltv', desc: 'BBC Ceefax Teletext 2×3 sub-character block mosaic quantized to 8 saturated hardware RGB primaries.' },
+    amigaHam6: { category: 'digitaltv', desc: 'Commodore Amiga Hold-And-Modify (HAM-6) encoding updating one R, G, or B channel per clock for rainbow edge smears.' },
+    conwayLifeGlitch: { category: 'databend', desc: 'Seeds Conway B3/S23 Game of Life from midtone edges and composites living generations with XOR or phosphor glow.' }
   };
 
   const categoryLabels = {
@@ -226,7 +285,7 @@
       <span class="badge">Node.js CLI &amp; API</span>
       <span class="badge">Zero-Dependency Browser Core</span>
       <span class="badge">Web Workers &amp; OffscreenCanvas</span>
-      <span class="badge">68 Algorithmic Mutators</span>
+      <span class="badge">{allAlgorithmsList.length} Algorithmic Mutators</span>
     </div>
   </div>
 
@@ -532,7 +591,7 @@ self.onmessage = (e) =&gt; &#123;
   <!-- ALGORITHM DIRECTORY & FILTER -->
   <section class="docs-card">
     <h2>Algorithm Catalog ({filteredAlgorithms.length} of {allAlgorithmsList.length})</h2>
-    <p>Browse the complete unified collection of 68 glitch, dithering, and mutation algorithms.</p>
+    <p>Browse the complete unified collection of {allAlgorithmsList.length} glitch, dithering, and mutation algorithms.</p>
 
     <div class="filter-bar">
       <div class="filter-tabs">
@@ -543,7 +602,7 @@ self.onmessage = (e) =&gt; &#123;
         <button type="button" class="tab {activeFilter === 'digitaltv' ? 'active' : ''}" on:click={() => activeFilter = 'digitaltv'}>Digital TV (3)</button>
         <button type="button" class="tab {activeFilter === 'drumroll' ? 'active' : ''}" on:click={() => activeFilter = 'drumroll'}>Analog TV &amp; CRT (8)</button>
         <button type="button" class="tab {activeFilter === 'dither' ? 'active' : ''}" on:click={() => activeFilter = 'dither'}>Dithering (9)</button>
-        <button type="button" class="tab {activeFilter === 'sort' ? 'active' : ''}" on:click={() => activeFilter = 'sort'}>Pixel Sort (12)</button>
+        <button type="button" class="tab {activeFilter === 'sort' ? 'active' : ''}" on:click={() => activeFilter = 'sort'}>Pixel Sort ({gleech.categories.pixelSorting.length})</button>
         <button type="button" class="tab {activeFilter === 'slice' ? 'active' : ''}" on:click={() => activeFilter = 'slice'}>Geometry (13)</button>
         <button type="button" class="tab {activeFilter === 'shift' ? 'active' : ''}" on:click={() => activeFilter = 'shift'}>Color Shifts (8)</button>
       </div>
