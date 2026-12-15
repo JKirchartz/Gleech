@@ -28,7 +28,7 @@
         useOffscreen: true
       });
       duration = res.duration;
-      resultDataUrl = resultToDataUrl(res);
+      resultDataUrl = resultToDataUrl(res, { closeBitmap: false });
 
       if (canvasEl) {
         canvasEl.width = width;
@@ -40,6 +40,10 @@
           const validImageData = ensureImageData(res.imageData, width, height);
           ctx.putImageData(validImageData, 0, 0);
         }
+      }
+      if (res.bitmap && typeof res.bitmap.close === 'function') {
+        res.bitmap.close();
+        res.bitmap = null;
       }
 
       // Dispatch custom event

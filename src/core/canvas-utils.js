@@ -134,19 +134,29 @@ export async function loadImageFromFile(file, options = {}) {
       ...filterOpts
     });
     const glitchedImageData = ensureImageData(rawGlitched, cleanLoaded.width, cleanLoaded.height);
-    cleanLoaded.ctx.putImageData(glitchedImageData, 0, 0);
-    cleanLoaded.imageData = glitchedImageData;
-    cleanLoaded.dataUrl = cleanLoaded.canvas.toDataURL('image/png');
+    const canvas = document.createElement('canvas');
+    canvas.width = cleanLoaded.width;
+    canvas.height = cleanLoaded.height;
+    try {
+      const ctx = canvas.getContext('2d');
+      ctx.putImageData(glitchedImageData, 0, 0);
+      cleanLoaded.imageData = glitchedImageData;
+      cleanLoaded.dataUrl = canvas.toDataURL('image/png');
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 
   return cleanLoaded;
 }
 
 /**
- * Internal helper to load an image Blob or File into an HTMLCanvasElement with willReadFrequently.
+ * Internal helper to load an image Blob or File into ImageData and PNG Data URL,
+ * releasing temporary DOM canvas and object URL resources immediately.
  *
  * @param {Blob|File} blob - Image blob
- * @returns {Promise<{img: HTMLImageElement, width: number, height: number, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, imageData: ImageData, dataUrl: string}>}
+ * @returns {Promise<{width: number, height: number, imageData: ImageData, dataUrl: string}>}
  */
 function loadBlobToCanvas(blob) {
   return new Promise((resolve, reject) => {
@@ -159,15 +169,27 @@ function loadBlobToCanvas(blob) {
       canvas.width = width;
       canvas.height = height;
 
-      // willReadFrequently avoids GPU-to-CPU stalls when calling getImageData
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, width, height);
-      const imageData = ctx.getImageData(0, 0, width, height);
-
-      resolve({ img, width, height, canvas, ctx, imageData, dataUrl: canvas.toDataURL('image/png') });
+      try {
+        // willReadFrequently avoids GPU-to-CPU stalls when calling getImageData
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, width, height);
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/png');
+        resolve({ width, height, imageData, dataUrl });
+      } catch (err) {
+        reject(err);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+      }
     };
     img.onerror = (err) => {
       URL.revokeObjectURL(blobUrl);
+      img.onload = null;
+      img.onerror = null;
       reject(err);
     };
     img.src = blobUrl;
@@ -178,7 +200,7 @@ function loadBlobToCanvas(blob) {
  * Loads a remote image by URL with anonymous CORS headers.
  *
  * @param {string} url - Public image URL
- * @returns {Promise<{img: HTMLImageElement, width: number, height: number, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, imageData: ImageData, dataUrl: string}>} Loaded image context
+ * @returns {Promise<{width: number, height: number, imageData: ImageData, dataUrl: string}>} Loaded image context
  */
 export async function loadImageFromUrl(url) {
   return new Promise((resolve, reject) => {
@@ -191,14 +213,28 @@ export async function loadImageFromUrl(url) {
       canvas.width = width;
       canvas.height = height;
 
-      // Extract raw pixels to unattached canvas
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, width, height);
-      const imageData = ctx.getImageData(0, 0, width, height);
-
-      resolve({ img, width, height, canvas, ctx, imageData, dataUrl: canvas.toDataURL('image/png') });
+      try {
+        // Extract raw pixels to unattached canvas
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, width, height);
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/png');
+        resolve({ width, height, imageData, dataUrl });
+      } catch (err) {
+        reject(err);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+      }
     };
-    img.onerror = reject;
+    img.onerror = (err) => {
+      img.onload = null;
+      img.onerror = null;
+      reject(err);
+    };
     img.src = url;
   });
 }
@@ -265,68 +301,64 @@ export function createDefaultTestImage(width = 240, height = 240, options = {}) 
     ctx.putImageData(imageData, 0, 0);
   }
 
-  return {
-    width,
-    height,
-    canvas,
-    ctx,
-    imageData,
-    dataUrl: canvas.toDataURL('image/png')
-  };
+  try {
+    return {
+      width,
+      height,
+      imageData,
+      dataUrl: canvas.toDataURL('image/png')
+    };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 /**
  * Converts a worker execution result (ImageBitmap or ImageData) to a PNG Data URL.
- * Prefers OffscreenCanvas when supported for headless performance.
+ * Releases the temporary canvas and closes any transferred ImageBitmap by default
+ * so GPU textures do not accumulate across repeated runs.
  *
  * @param {Object} result - Result payload from worker run
  * @param {number} result.width - Image width
  * @param {number} result.height - Image height
  * @param {ImageBitmap} [result.bitmap] - GPU texture bitmap
  * @param {ImageData} [result.imageData] - Raw pixel buffer
+ * @param {Object} [options={}] - Conversion options
+ * @param {boolean} [options.closeBitmap=true] - Close ImageBitmap after drawing
  * @returns {string} Data URL string (image/png)
  */
-export function resultToDataUrl(result) {
+export function resultToDataUrl(result, { closeBitmap = true } = {}) {
   if (!result) return '';
   const { width, height, bitmap } = result;
-  let imageData = result.imageData ? ensureImageData(result.imageData, width, height) : null;
+  const imageData = result.imageData ? ensureImageData(result.imageData, width, height) : null;
 
-  // Fast path: use OffscreenCanvas if available
-  if (typeof OffscreenCanvas !== 'undefined') {
-    try {
-      const offscreen = new OffscreenCanvas(width, height);
-      const ctx = offscreen.getContext('2d');
-      if (bitmap) {
-        ctx.drawImage(bitmap, 0, 0);
-      } else if (imageData) {
-        ctx.putImageData(imageData, 0, 0);
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const cctx = canvas.getContext('2d');
-      cctx.drawImage(offscreen, 0, 0);
-      return canvas.toDataURL('image/png');
-    } catch (e) {
-      // Fall through to DOM canvas
-    }
-  }
-
-  // Fallback: draw directly to DOM canvas
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (bitmap) {
-    ctx.drawImage(bitmap, 0, 0);
-  } else if (imageData) {
-    ctx.putImageData(imageData, 0, 0);
+  try {
+    const ctx = canvas.getContext('2d');
+    if (bitmap) {
+      ctx.drawImage(bitmap, 0, 0);
+    } else if (imageData) {
+      ctx.putImageData(imageData, 0, 0);
+    }
+    return canvas.toDataURL('image/png');
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+    if (closeBitmap && bitmap && typeof bitmap.close === 'function') {
+      try {
+        bitmap.close();
+      } catch (_) {}
+      result.bitmap = null;
+    }
   }
-  return canvas.toDataURL('image/png');
 }
 
 /**
  * Decodes a PNG or JPEG Data URL into an uncompressed ImageData buffer.
+ * Releases temporary image/canvas backing stores immediately after decoding.
  *
  * @param {string} dataUrl - Base64 image data URL
  * @returns {Promise<ImageData>} Decoded raw ImageData
@@ -338,11 +370,25 @@ export async function dataUrlToImageData(dataUrl) {
       const canvas = document.createElement('canvas');
       canvas.width = img.width;
       canvas.height = img.height;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0);
-      resolve(ctx.getImageData(0, 0, img.width, img.height));
+      try {
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        resolve(ctx.getImageData(0, 0, img.width, img.height));
+      } catch (err) {
+        reject(err);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+      }
     };
-    img.onerror = reject;
+    img.onerror = (err) => {
+      img.onload = null;
+      img.onerror = null;
+      reject(err);
+    };
     img.src = dataUrl;
   });
 }

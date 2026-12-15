@@ -133,10 +133,10 @@ var gleech = (function(gleech) {
   function chance(percentage) { return Math.random() < (percentage / 100); }
   var d = chance;
 
-  function leftSort(first, second) { return parseInt(first, 10) - parseInt(second, 10); }
+  function leftSort(first, second) { return Number(first) - Number(second); }
   var f = leftSort;
 
-  function rightSort(first, second) { return parseInt(second, 10) - parseInt(first, 10); }
+  function rightSort(first, second) { return Number(second) - Number(first); }
   var p = rightSort;
 
   var t = gleech;
@@ -542,17 +542,17 @@ var gleech = (function(gleech) {
    * @returns {ImageData} Mutated image data
    */
   gleech.shortsort = function shortsort(imageData, options) {
-    var pixels = new Uint32Array(imageData.data.buffer);
+    var pixels = new Uint32Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength / 4);
     var segments = Math.max(1, Math.round(getOpt(options, 'segments', null, 1)));
-    var sortFn = coinToss() ? leftSort : rightSort;
+    var asc = coinToss();
     for (var i = 0; i < segments; i++) {
       var range = sortedRandomPair(0, pixels.length);
       if (range[1] - range[0] < 8) {
         range[1] = Math.min(pixels.length, range[0] + 32);
       }
-      var slice = Array.from(pixels.subarray(range[0], range[1]));
-      slice.sort(sortFn);
-      pixels.set(slice, range[0]);
+      var sub = pixels.subarray(range[0], range[1]);
+      sub.sort();
+      if (!asc) sub.reverse();
     }
     return imageData;
   };
@@ -567,12 +567,15 @@ var gleech = (function(gleech) {
    * @returns {ImageData} Mutated image data
    */
   gleech.shortdumbsort = function shortdumbsort(imageData, options) {
-    var pixels = new Uint32Array(imageData.data.buffer);
+    var pixels = new Uint32Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength / 4);
     var segments = Math.max(1, Math.round(getOpt(options, 'segments', null, 1)));
+    var maxSpan = 65536;
     for (var i = 0; i < segments; i++) {
       var range = sortedRandomPair(0, pixels.length);
       if (range[1] - range[0] < 8) {
         range[1] = Math.min(pixels.length, range[0] + 32);
+      } else if (range[1] - range[0] > maxSpan) {
+        range[1] = range[0] + maxSpan;
       }
       var slice = Array.from(pixels.subarray(range[0], range[1]));
       slice.sort();
@@ -587,10 +590,17 @@ var gleech = (function(gleech) {
    *
    * @param {ImageData} imageData - Target canvas image data
    * @param {Object} [options] - Configuration options
-   * @param {string} [options.direction='auto'] - Sort direction ('left', 'right', 'auto')
+   * @param {string} [options.direction='auto'] - Sort direction ('left', 'right', 'asc', 'desc', 'auto')
    * @returns {ImageData} Mutated image data
    */
-  gleech.sort = function sort(e,t){var n=new Uint32Array(e.data.buffer),i=r(t,`direction`,null,`auto`);return i===`left`?Array.prototype.sort.call(n,f):i===`right`?Array.prototype.sort.call(n,p):Array.prototype.sort.call(n,s()?f:p),e.data.set(n,0),e};
+  gleech.sort = function sort(imageData, options) {
+    var pixels = new Uint32Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength / 4);
+    var dir = getOpt(options, 'direction', null, 'auto');
+    var asc = dir === 'left' || dir === 'asc' || (dir !== 'right' && dir !== 'desc' && coinToss());
+    pixels.sort();
+    if (!asc) pixels.reverse();
+    return imageData;
+  };
 
   /**
    * Segment sort with random destination buffer displacement.
@@ -602,13 +612,13 @@ var gleech = (function(gleech) {
    * @returns {ImageData} Mutated image data
    */
   gleech.slicesort = function slicesort(imageData, options) {
-    var pixels = new Uint32Array(imageData.data.buffer);
+    var pixels = new Uint32Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength / 4);
     var iterations = Math.max(1, Math.round(getOpt(options, 'iterations', null, 1)));
     for (var i = 0; i < iterations; i++) {
       var range = sortedRandomPair(0, pixels.length);
       if (range[1] - range[0] < 2) continue;
-      var slice = Array.from(pixels.subarray(range[0], range[1]));
-      slice.sort(leftSort);
+      var slice = new Uint32Array(pixels.subarray(range[0], range[1]));
+      slice.sort();
       var dest = randFloor(Math.max(1, pixels.length - slice.length));
       pixels.set(slice, dest);
     }
@@ -624,7 +634,18 @@ var gleech = (function(gleech) {
    * @param {number} [options.step=1] - Row interval step
    * @returns {ImageData} Mutated image data
    */
-  gleech.sortRows = function sortRows(e,t){var n=new Uint32Array(e.data.buffer),i=e.width;e.height;for(var a=Math.max(1,Math.round(r(t,`step`,null,1))),o=0,s=n.length+1;o<s;o+=i*a){var c=n.subarray(o,o+i);Array.prototype.sort.call(c,f),c.copyWithin(n,o)}return e.data.set(n.buffer),e};
+  gleech.sortRows = function sortRows(imageData, options) {
+    var pixels = new Uint32Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength / 4);
+    var width = imageData.width;
+    var step = Math.max(1, Math.round(getOpt(options, 'step', null, 1)));
+    for (var row = 0; row < pixels.length; row += width * step) {
+      var end = Math.min(pixels.length, row + width);
+      if (end - row > 1) {
+        pixels.subarray(row, end).sort();
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Vertical stripe column sorting.
@@ -635,7 +656,27 @@ var gleech = (function(gleech) {
    * @param {number} [options.stripes=1] - Number of vertical stripe columns
    * @returns {ImageData} Mutated image data
    */
-  gleech.sortStripe = function sortStripe(e,t){var n=new Uint32Array(e.data.buffer,e.data.byteOffset,e.data.byteLength/4),i=e.width,a=Math.max(1,Math.round(r(t,`stripes`,function(){return o(1,4)},1)));for(var s=0;s<a;s++){var c=Math.max(4,Math.floor(i/8)),l=Math.floor(Math.random()*Math.max(1,i-c)),u=Math.min(i,l+c+Math.floor(Math.random()*(i-l-c+1))),d=Math.random()>.5?f:p;for(var m=0,h=n.length;m<h;m+=i){var g=Math.min(h,m+u),_=Math.min(g,m+l);if(g-_>1){var v=n.subarray(_,g);Array.prototype.sort.call(v,d)}}}return e};
+  gleech.sortStripe = function sortStripe(imageData, options) {
+    var pixels = new Uint32Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength / 4);
+    var width = imageData.width;
+    var stripes = Math.max(1, Math.round(getOpt(options, 'stripes', function() { return randRange(1, 4); }, 1)));
+    for (var s = 0; s < stripes; s++) {
+      var minSpan = Math.max(4, Math.floor(width / 8));
+      var xStart = Math.floor(Math.random() * Math.max(1, width - minSpan));
+      var xEnd = Math.min(width, xStart + minSpan + Math.floor(Math.random() * (width - xStart - minSpan + 1)));
+      var asc = Math.random() > 0.5;
+      for (var row = 0, total = pixels.length; row < total; row += width) {
+        var segEnd = Math.min(total, row + xEnd);
+        var segStart = Math.min(segEnd, row + xStart);
+        if (segEnd - segStart > 1) {
+          var sub = pixels.subarray(segStart, segEnd);
+          sub.sort();
+          if (!asc) sub.reverse();
+        }
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Lexicographical row sorting with probability threshold.
@@ -840,7 +881,21 @@ var gleech = (function(gleech) {
    * @param {number} [options.density] - Scanline spacing interval
    * @returns {ImageData} Mutated image data
    */
-  gleech.scanlines = function scanlines(e,t){var n=new Uint32Array(e.data.buffer),i=e.width;e.height;for(var a=o(0,3),s=Math.max(1,Math.round(r(t,`density`,function(){return o(3,15)}))),c=u([5592405,4278255360,15790320,3355443]),l=u([4283782485,0xffff00ff00,4293980400,4281545523]),d=0,f=n.length;d<f;d+=i*s){var p=Array.apply([],n.subarray(d,d+i));for(var m in p)p[m]=a===0?p[m]^c:a===1?p[m]|l:~p[m]|4278190080;n.set(p,d)}return e.data.set(n.buffer),e};
+  gleech.scanlines = function scanlines(imageData, options) {
+    var pixels = new Uint32Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength / 4);
+    var width = imageData.width;
+    var mode = randRange(0, 3);
+    var density = Math.max(1, Math.round(getOpt(options, 'density', function() { return randRange(3, 15); })));
+    var maskXor = randChoice([5592405, 4278255360, 15790320, 3355443]);
+    var maskOr = randChoice([4283782485, 0xffff00ff00, 4293980400, 4281545523]);
+    for (var row = 0, len = pixels.length; row < len; row += width * density) {
+      var end = Math.min(len, row + width);
+      for (var idx = row; idx < end; idx++) {
+        pixels[idx] = mode === 0 ? pixels[idx] ^ maskXor : mode === 1 ? pixels[idx] | maskOr : ~pixels[idx] | 4278190080;
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Internal multi-directional interval pixel sorter.

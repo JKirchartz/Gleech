@@ -28,6 +28,7 @@ class GlitchWorkerPool {
     this.freeWorkers = [];        // Available idle workers
     this.taskQueue = [];          // Pending task queue
     this.activeTasks = new Map(); // Active task promises keyed by task ID
+    this.workerTasks = new WeakMap(); // Active task keyed by Worker instance
     this.taskIdCounter = 1;
     this.initialized = false;
   }
@@ -62,7 +63,8 @@ class GlitchWorkerPool {
    * @param {Object} data - Message payload from worker
    */
   handleWorkerMessage(worker, data) {
-    const { id } = data;
+    const { id } = data || {};
+    this.workerTasks.delete(worker);
     const task = this.activeTasks.get(id);
     if (task) {
       this.activeTasks.delete(id);
@@ -86,7 +88,9 @@ class GlitchWorkerPool {
       }
     }
     // Return worker to available pool and process queued tasks
-    this.freeWorkers.push(worker);
+    if (this.workers.includes(worker) && !this.freeWorkers.includes(worker)) {
+      this.freeWorkers.push(worker);
+    }
     this.drainQueue();
   }
 
@@ -98,6 +102,13 @@ class GlitchWorkerPool {
    */
   handleWorkerError(worker, err) {
     console.error('Worker error event:', err);
+    const activeTask = this.workerTasks.get(worker);
+    if (activeTask) {
+      this.workerTasks.delete(worker);
+      this.activeTasks.delete(activeTask.id);
+      activeTask.reject(new Error((err && err.message) || 'Worker crashed while processing image'));
+    }
+
     const idx = this.workers.indexOf(worker);
     if (idx !== -1) {
       try { worker.terminate(); } catch (e) {}
@@ -114,6 +125,16 @@ class GlitchWorkerPool {
         this.freeWorkers.push(replacement);
       } catch (e) {}
     }
+
+    // Prevent queued tasks from hanging forever if all workers died and cannot respawn
+    if (this.workers.length === 0 && this.taskQueue.length > 0) {
+      while (this.taskQueue.length > 0) {
+        const queued = this.taskQueue.shift();
+        queued.reject(new Error('No worker threads available to process task'));
+      }
+      return;
+    }
+
     this.drainQueue();
   }
 
@@ -125,6 +146,7 @@ class GlitchWorkerPool {
       const worker = this.freeWorkers.pop();
       const task = this.taskQueue.shift();
       this.activeTasks.set(task.id, task);
+      this.workerTasks.set(worker, task);
 
       const message = {
         id: task.id,
@@ -137,8 +159,15 @@ class GlitchWorkerPool {
         debug: isDebug()
       };
 
-      // Transfer ArrayBuffer ownership to avoid structured clone copy overhead
-      worker.postMessage(message, [task.buffer]);
+      try {
+        // Transfer ArrayBuffer ownership to avoid structured clone copy overhead
+        worker.postMessage(message, [task.buffer]);
+      } catch (err) {
+        this.workerTasks.delete(worker);
+        this.activeTasks.delete(task.id);
+        this.freeWorkers.push(worker);
+        task.reject(err);
+      }
     }
   }
 

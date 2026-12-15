@@ -16,16 +16,22 @@
   } from '../core/canvas-utils.js';
 
   let isGenerating = false;
-  let currentSourceDataUrl = '';
-  let currentSourceImageData = null;
-  let tiles = []; // 9 items: index 4 is center source, 0-3 and 5-8 are mutated variations
+  let originalDataUrl = '';
+  let currentCenterDataUrl = '';
+  let tiles = []; // 9 display-only tiles: index 4 is center source, 0-3 and 5-8 are mutated variations
   let seqCounter = 0;
   let activeTileId = null;
+  let activeGenerationId = 0;
   let tileDebounceTimers = {};
   let preImportTechnique = getPreImportDatabend().technique || 'none';
 
   function handlePreImportChange() {
     setPreImportDatabend(preImportTechnique);
+  }
+
+  function clearTileTimers() {
+    Object.values(tileDebounceTimers).forEach(t => clearTimeout(t));
+    tileDebounceTimers = {};
   }
 
   function getDefaultOptions(algo) {
@@ -50,93 +56,139 @@
   async function handleFileInput(e) {
     const file = e.target.files && e.target.files[0];
     if (!file || !file.type.match(/^image\//)) return;
+    clearTileTimers();
     activeTileId = null;
     const loaded = await loadImageFromFile(file);
-    currentSourceDataUrl = loaded.dataUrl;
-    currentSourceImageData = loaded.imageData;
-    await generateGrid(currentSourceImageData, currentSourceDataUrl);
+    originalDataUrl = loaded.dataUrl;
+    currentCenterDataUrl = loaded.dataUrl;
+    const transientImageData = loaded.imageData;
+    loaded.imageData = null;
+    await generateGrid(transientImageData);
   }
 
   async function loadSample() {
+    clearTileTimers();
     activeTileId = null;
     const sample = createDefaultTestImage(200, 200);
-    currentSourceDataUrl = sample.dataUrl;
-    currentSourceImageData = sample.imageData;
-    await generateGrid(currentSourceImageData, currentSourceDataUrl);
+    originalDataUrl = sample.dataUrl;
+    currentCenterDataUrl = sample.dataUrl;
+    const transientImageData = sample.imageData;
+    sample.imageData = null;
+    await generateGrid(transientImageData);
   }
 
-  async function generateGrid(sourceImageData, sourceDataUrl) {
-    if (!sourceImageData) return;
+  async function resetToOriginal() {
+    if (!originalDataUrl || isGenerating || currentCenterDataUrl === originalDataUrl) return;
+    clearTileTimers();
+    activeTileId = null;
+    currentCenterDataUrl = originalDataUrl;
+    await generateGrid();
+  }
+
+  async function generateGrid(preDecodedImageData = null) {
+    if (!currentCenterDataUrl && !preDecodedImageData) return;
+    clearTileTimers();
+    const genId = ++activeGenerationId;
+    const centerUrlSnapshot = currentCenterDataUrl;
     isGenerating = true;
     activeTileId = null;
 
-    const functions = gleech.all.filter(name => !['theWorks', 'randomGlitch', 'glitch'].includes(name));
+    try {
+      let sourceImageData = preDecodedImageData || await dataUrlToImageData(centerUrlSnapshot);
+      if (genId !== activeGenerationId || !sourceImageData) {
+        sourceImageData = null;
+        return;
+      }
 
-    // Pick 8 algorithms sequentially or randomly
-    const chosenAlgos = [];
-    for (let i = 0; i < 8; i++) {
-      const algoName = functions[seqCounter % functions.length];
-      seqCounter++;
-      chosenAlgos.push(algoName);
-    }
+      const functions = gleech.all.filter(name => !['theWorks', 'randomGlitch', 'glitch'].includes(name));
 
-    // Run the 8 algorithms in parallel via worker pool with default options
-    const promises = chosenAlgos.map(algo => {
-      const opts = getDefaultOptions(algo);
-      return workerPool.run({
-        algorithm: algo,
-        imageData: sourceImageData,
-        options: opts,
-        useOffscreen: true
-      });
-    });
+      // Pick 8 algorithms sequentially
+      const chosenAlgos = [];
+      for (let i = 0; i < 8; i++) {
+        const algoName = functions[seqCounter % functions.length];
+        seqCounter++;
+        chosenAlgos.push(algoName);
+      }
 
-    const results = await Promise.all(promises);
+      // Run the 8 algorithms across worker pool, converting each result to Data-URI
+      // and discarding its pixel buffer immediately so memory stays bounded.
+      const tileResults = await Promise.all(
+        chosenAlgos.map(async (algo) => {
+          const defaultOpts = getDefaultOptions(algo);
+          try {
+            let res = await workerPool.run({
+              algorithm: algo,
+              imageData: sourceImageData,
+              options: defaultOpts,
+              useOffscreen: false
+            });
+            const dataUrl = resultToDataUrl(res);
+            res = null;
+            return { algorithm: algo, dataUrl, options: defaultOpts, error: '' };
+          } catch (err) {
+            console.error(`Glitch Cruiser error running ${algo}:`, err);
+            return {
+              algorithm: algo,
+              dataUrl: centerUrlSnapshot,
+              options: defaultOpts,
+              error: err && err.message ? err.message : 'Failed'
+            };
+          }
+        })
+      );
 
-    // Form 9-tile layout (center is index 4)
-    const newTiles = [];
-    let resultIdx = 0;
-    for (let i = 0; i < 9; i++) {
-      if (i === 4) {
-        newTiles.push({
-          id: 'tile_center_' + Date.now(),
-          isCenter: true,
-          algorithm: 'original',
-          dataUrl: sourceDataUrl,
-          imageData: sourceImageData,
-          options: {},
-          isUpdating: false
-        });
-      } else {
-        const res = results[resultIdx++];
-        const algo = res.algorithm;
-        newTiles.push({
-          id: 'tile_' + i + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          isCenter: false,
-          algorithm: algo,
-          dataUrl: resultToDataUrl(res),
-          imageData: res.imageData,
-          options: getDefaultOptions(algo),
-          isUpdating: false
-        });
+      // Release transient source ImageData immediately after dispatch completes
+      sourceImageData = null;
+
+      if (genId !== activeGenerationId) return;
+
+      // Form 9-tile display layout (center is index 4)
+      const stamp = Date.now();
+      const newTiles = [];
+      let resultIdx = 0;
+      for (let i = 0; i < 9; i++) {
+        if (i === 4) {
+          newTiles.push({
+            id: `tile_center_${stamp}`,
+            isCenter: true,
+            algorithm: 'original',
+            dataUrl: centerUrlSnapshot,
+            options: {},
+            isUpdating: false,
+            error: ''
+          });
+        } else {
+          const item = tileResults[resultIdx++];
+          newTiles.push({
+            id: `tile_${i}_${stamp}_${Math.random().toString(36).slice(2, 6)}`,
+            isCenter: false,
+            algorithm: item.algorithm,
+            dataUrl: item.dataUrl,
+            options: item.options,
+            isUpdating: false,
+            error: item.error
+          });
+        }
+      }
+
+      tiles = newTiles;
+    } catch (err) {
+      console.error('Error generating Glitch Cruiser grid:', err);
+    } finally {
+      if (genId === activeGenerationId) {
+        isGenerating = false;
       }
     }
-
-    tiles = newTiles;
-    isGenerating = false;
   }
 
   async function handleTileClick(tile) {
     if (!tile || !tile.dataUrl || isGenerating) return;
+    clearTileTimers();
     activeTileId = null;
-    // Set this tile as the new source
-    currentSourceDataUrl = tile.dataUrl;
-    if (tile.imageData) {
-      currentSourceImageData = tile.imageData;
-    } else {
-      currentSourceImageData = await dataUrlToImageData(tile.dataUrl);
+    if (!tile.isCenter) {
+      currentCenterDataUrl = tile.dataUrl;
     }
-    await generateGrid(currentSourceImageData, currentSourceDataUrl);
+    await generateGrid();
   }
 
   function toggleTileGui(tileId) {
@@ -150,29 +202,44 @@
   function scheduleTileRerender(tile) {
     clearTimeout(tileDebounceTimers[tile.id]);
     tileDebounceTimers[tile.id] = setTimeout(() => {
+      delete tileDebounceTimers[tile.id];
       rerenderTile(tile);
     }, 75);
   }
 
   async function rerenderTile(tile) {
-    if (!currentSourceImageData || !tile || tile.isCenter) return;
+    if (!currentCenterDataUrl || !tile || tile.isCenter) return;
+    const targetGenId = activeGenerationId;
     tile.isUpdating = true;
     tiles = [...tiles];
 
     try {
-      const res = await workerPool.run({
+      let sourceImageData = await dataUrlToImageData(currentCenterDataUrl);
+      if (targetGenId !== activeGenerationId) {
+        sourceImageData = null;
+        return;
+      }
+      let res = await workerPool.run({
         algorithm: tile.algorithm,
-        imageData: currentSourceImageData,
+        imageData: sourceImageData,
         options: { ...tile.options },
         useOffscreen: false
       });
+      sourceImageData = null;
+      if (targetGenId !== activeGenerationId) {
+        res = null;
+        return;
+      }
       tile.dataUrl = resultToDataUrl(res);
-      tile.imageData = res.imageData;
+      tile.error = '';
+      res = null;
     } catch (err) {
       console.error(`Error re-rendering ${tile.algorithm}:`, err);
     } finally {
-      tile.isUpdating = false;
-      tiles = [...tiles];
+      if (targetGenId === activeGenerationId) {
+        tile.isUpdating = false;
+        tiles = [...tiles];
+      }
     }
   }
 
@@ -247,7 +314,11 @@
   });
 
   onDestroy(() => {
-    Object.values(tileDebounceTimers).forEach(t => clearTimeout(t));
+    activeGenerationId++;
+    clearTileTimers();
+    originalDataUrl = '';
+    currentCenterDataUrl = '';
+    tiles = [];
   });
 </script>
 
@@ -273,7 +344,16 @@
     </select>
   </div>
 
-  <button type="button" id="sample_btn" on:click={loadSample}>Load Sample Image</button>
+  <button type="button" id="sample_btn" on:click={loadSample} disabled={isGenerating}>Load Sample Image</button>
+  <button
+    type="button"
+    id="reset_original_btn"
+    on:click={resetToOriginal}
+    disabled={!originalDataUrl || currentCenterDataUrl === originalDataUrl || isGenerating}
+    title="Restore the original uploaded or sample image to the center tile"
+  >
+    Reset to Original
+  </button>
 
   {#if isGenerating}
     <div class="generating-status">
@@ -308,7 +388,7 @@
         </div>
 
         <div class="tile-bar">
-          <span class="tile-title" title={tile.algorithm}>
+          <span class="tile-title" title={tile.error ? `${tile.algorithm}: ${tile.error}` : tile.algorithm}>
             {tile.isCenter ? '★ Source Image' : tile.algorithm}
           </span>
           {#if !tile.isCenter}
