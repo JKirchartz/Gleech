@@ -164,7 +164,7 @@
               </button>
             </div>
             <div class="params-grid">
-              {#each algorithmParams[selectedAlgorithm].params as param}
+              {#each algorithmParams[selectedAlgorithm].params as param (param.id)}
                 <div class="param-row">
                   <div class="param-label-group">
                     <span class="param-label">{param.label}</span>
@@ -203,7 +203,7 @@
                         {#if param.default === 'auto'}
                           <option value="auto">Auto (Randomized)</option>
                         {/if}
-                        {#each param.options as opt}
+                        {#each param.options as opt (opt)}
                           <option value={opt}>{opt}</option>
                         {/each}
                       </select>
@@ -380,7 +380,7 @@ self.onmessage = (e) =&gt; &#123;
     <div class="filter-bar">
       <div class="filter-tabs">
         <button type="button" class="tab {activeFilter === 'all' ? 'active' : ''}" on:click={() => activeFilter = 'all'}>All ({allAlgorithmsList.length})</button>
-        {#each Object.entries(CATEGORY_META) as [catKey, meta]}
+        {#each Object.entries(CATEGORY_META) as [catKey, meta] (catKey)}
           <button
             type="button"
             class="tab {activeFilter === catKey ? 'active' : ''}"

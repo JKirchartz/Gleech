@@ -381,7 +381,7 @@
       {#if history.length > 1}
         <div class="chain-indicator">
           <span class="chain-flow">
-            {#each history as step, idx}
+            {#each history as step, idx (idx)}
               {#if idx > 0}<span class="chain-arrow">→</span>{/if}
               <span class="chain-step" class:active-step={idx === history.length - 1 && !displayedItem.isLivePreview}>{step.label}</span>
             {/each}
@@ -396,7 +396,7 @@
       {#if displayedItem.subAlgorithms && displayedItem.subAlgorithms.length > 0}
         <div class="sub-algorithms-indicator">
           <span class="sub-algo-label">Chosen Glitches ({displayedItem.subAlgorithms.length}):</span>
-          {#each displayedItem.subAlgorithms as sub, idx}
+          {#each displayedItem.subAlgorithms as sub, idx (idx)}
             {#if idx > 0}<span class="sub-algo-arrow">→</span>{/if}
             <span class="sub-algo-badge" title="Applied glitch algorithm">{sub}</span>
           {/each}

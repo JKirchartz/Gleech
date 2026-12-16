@@ -372,14 +372,13 @@
 
 <div id="output">
   <div class="cruiser-grid">
-    {#each tiles as tile, i (tile.id)}
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+    {#each tiles as tile (tile.id)}
       <div
         class="cruiser-tile-card"
         class:is-center={tile.isCenter}
         class:has-gui-open={activeTileId === tile.id}
       >
+        <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="image-box" on:click={() => handleTileClick(tile)}>
           <img

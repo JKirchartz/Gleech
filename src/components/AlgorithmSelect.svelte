@@ -10,17 +10,17 @@
 
 <select {id} bind:value on:change={() => onChange && onChange(value)}>
   {#if categories}
-    {#each Object.entries(CATEGORY_META) as [catKey, meta]}
+    {#each Object.entries(CATEGORY_META) as [catKey, meta] (catKey)}
       {#if categories[catKey] && categories[catKey].length > 0}
         <optgroup label={meta.label}>
-          {#each categories[catKey] as name}
+          {#each categories[catKey] as name (name)}
             <option value={name}>{name}</option>
           {/each}
         </optgroup>
       {/if}
     {/each}
   {:else}
-    {#each all as name}
+    {#each all as name (name)}
       <option value={name}>{name}</option>
     {/each}
   {/if}

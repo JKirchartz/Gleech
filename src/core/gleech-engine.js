@@ -1983,9 +1983,9 @@ var gleech = (function(gleech) {
           var rotDrift = Math.random() < 0.4 ? (randFloor(90) - 45) : 0;
           var qStep = Math.random() < 0.5 ? 48 : 32;
 
-          for (var py = 0; py < blockSize && by + py < height; py++) {
-            for (var px = 0; px < blockSize && bx + px < width; px++) {
-              var idx = ((by + py) * width + (bx + px)) * 4;
+          for (py = 0; py < blockSize && by + py < height; py++) {
+            for (px = 0; px < blockSize && bx + px < width; px++) {
+              idx = ((by + py) * width + (bx + px)) * 4;
               var isBorder = (px === blockSize - 1 || py === blockSize - 1);
               if (isBorder && Math.random() < 0.5) {
                 data[idx]     = Math.min(255, Math.max(0, data[idx] + 40));
@@ -2101,7 +2101,7 @@ var gleech = (function(gleech) {
     }
 
     // Step 3: Inverse YCbCr -> RGB transform
-    for (var i = 0, p = 0; i < total; i++, p += 4) {
+    for (i = 0, p = 0; i < total; i++, p += 4) {
       var yVal = Y[i];
       var cbVal = Cb[i] - 128;
       var crVal = Cr[i] - 128;
@@ -2275,9 +2275,9 @@ var gleech = (function(gleech) {
         dcG = Math.round(dcG / count / 48) * 48;
         dcB = Math.round(dcB / count / 48) * 48;
 
-        for (var py = 0; py < blockSize && by + py < height; py++) {
-          for (var px = 0; px < blockSize && bx + px < width; px++) {
-            var idx = ((by + py) * width + (bx + px)) * 4;
+        for (py = 0; py < blockSize && by + py < height; py++) {
+          for (px = 0; px < blockSize && bx + px < width; px++) {
+            idx = ((by + py) * width + (bx + px)) * 4;
             var hfR = (copy[idx]     - dcR) * 2.6;
             var hfG = (copy[idx + 1] - dcG) * 2.6;
             var hfB = (copy[idx + 2] - dcB) * 2.6;
@@ -2448,7 +2448,7 @@ var gleech = (function(gleech) {
       var isSyncPulse = (vy - vbiTop) < 4;
       var isTeletext = (vy - vbiTop) === 8 || (vy - vbiTop) === 12;
 
-      for (var x = 0; x < width; x++) {
+      for (x = 0; x < width; x++) {
         var idx = (row * width + x) * 4;
         if (isSyncPulse) {
           data[idx] = 8; data[idx + 1] = 8; data[idx + 2] = 8;
@@ -2646,9 +2646,9 @@ var gleech = (function(gleech) {
       avgG = Math.floor(avgG / count);
       avgB = Math.floor(avgB / count);
 
-      for (var py = 0; py < blockSize && by + py < height; py++) {
-        for (var px = 0; px < blockSize && bx + px < width; px++) {
-          var idx = ((by + py) * width + (bx + px)) * 4;
+      for (py = 0; py < blockSize && by + py < height; py++) {
+        for (px = 0; px < blockSize && bx + px < width; px++) {
+          idx = ((by + py) * width + (bx + px)) * 4;
           if (artifactType === 'bitFlip') {
             data[idx]     = data[idx]     ^ 0x60;
             data[idx + 1] = data[idx + 1] ^ 0x30;
@@ -3220,7 +3220,7 @@ var gleech = (function(gleech) {
         }
 
         // Subpixel phosphor triad mask
-        var mR = 1, mG = 1, mB = 1;
+        var mR, mG, mB;
         var triad = x % 3;
         var rowMod = y % 3;
         if (maskType === 'shadow') {
@@ -3912,7 +3912,7 @@ var gleech = (function(gleech) {
       var ny = y / (height || 1);
       for (var x = 0; x < width; x++) {
         var nx = x / (width || 1);
-        var sx = x, sy = y;
+        var sx, sy;
 
         if (mode === 'freezeSlit') {
           // Slit freezes a central vertical scanline across the horizontal sweep weighted by distance
@@ -4048,7 +4048,7 @@ var gleech = (function(gleech) {
         var left = b >= 4 ? data[rowOff + b - 4] : 0;
         var up = prevRow >= 0 ? data[prevRow + b] : 0;
         var upLeft = (prevRow >= 0 && b >= 4) ? data[prevRow + b - 4] : 0;
-        var pred = 0;
+        var pred;
         if (filterMode === 'sub') pred = left;
         else if (filterMode === 'up') pred = up;
         else if (filterMode === 'average') pred = (left + up) >> 1;
@@ -4075,7 +4075,7 @@ var gleech = (function(gleech) {
         var left2 = b2 >= 4 ? data[rowOff2 + b2 - 4] : 0;
         var up2 = prevRow2 >= 0 ? data[prevRow2 + b2] : 0;
         var upLeft2 = (prevRow2 >= 0 && b2 >= 4) ? data[prevRow2 + b2 - 4] : 0;
-        var pred2 = 0;
+        var pred2;
         if (filterMode === 'sub') pred2 = left2;
         else if (filterMode === 'up') pred2 = up2;
         else if (filterMode === 'average') pred2 = (left2 + up2) >> 1;
@@ -4402,7 +4402,7 @@ var gleech = (function(gleech) {
       nextWork = swap;
     }
 
-    for (var p3 = 0; p3 < total; p3++) {
+    for (p3 = 0; p3 < total; p3++) {
       var di = p3 * 4, si = p3 * 3;
       data[di]     = work[si];
       data[di + 1] = work[si + 1];

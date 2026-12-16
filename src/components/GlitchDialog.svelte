@@ -52,8 +52,6 @@
   });
 </script>
 
-<!-- svelte-ignore a11y-click-events-have-key-events -->
-<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <dialog id="info" bind:this={dialogEl} on:click={handleBackdropClick}>
   <span>
     <h1>Gleech</h1>

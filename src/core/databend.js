@@ -539,7 +539,7 @@ export function corruptJpegEntropy(jpegBytes, options = {}) {
       continue;
     }
 
-    let newVal = copy[target];
+    let newVal;
     if (mode === 'xor') {
       newVal = (copy[target] ^ 0x55) & 0xFF;
     } else if (mode === 'zero') {
