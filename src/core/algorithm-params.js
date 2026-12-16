@@ -1355,3 +1355,53 @@ export const algorithmParams = {
   }
 };
 
+export const CATEGORY_META = {
+  presets:      { label: 'Presets', shortLabel: 'Presets', cssSlug: 'preset' },
+  databending:  { label: 'Databending & Byte Corruption', shortLabel: 'Databending', cssSlug: 'databend' },
+  jpegCorrupt:  { label: 'JPEG & Anti-JPEG Corruption', shortLabel: 'JPEG Corrupt', cssSlug: 'jpeg' },
+  digitalTV:    { label: 'Digital TV & Broadcast', shortLabel: 'Digital TV', cssSlug: 'digitaltv' },
+  analogCRT:    { label: 'Analog TV & CRT', shortLabel: 'Analog TV & CRT', cssSlug: 'drumroll' },
+  dithering:    { label: 'Dithering', shortLabel: 'Dithering', cssSlug: 'dither' },
+  pixelSorting: { label: 'Pixel Sorting', shortLabel: 'Pixel Sort', cssSlug: 'sort' },
+  geometry:     { label: 'Geometry & Slicing', shortLabel: 'Geometry', cssSlug: 'slice' },
+  colorShifts:  { label: 'Color Shifts', shortLabel: 'Color Shifts', cssSlug: 'shift' }
+};
+
+/**
+ * Derives grouped `{ [categoryKey]: string[] }` lists from algorithmParams.
+ */
+export function getCategoriesFromParams(paramsMap = algorithmParams) {
+  const categories = {};
+  for (const key of Object.keys(CATEGORY_META)) {
+    categories[key] = [];
+  }
+  for (const [name, meta] of Object.entries(paramsMap)) {
+    if (!meta || !meta.category) continue;
+    if (!categories[meta.category]) {
+      categories[meta.category] = [];
+    }
+    categories[meta.category].push(name);
+  }
+  return categories;
+}
+
+/**
+ * Builds an initial options object for an algorithm from its parameter schema.
+ */
+export function getDefaultOptions(algoName, { preserveAuto = false } = {}) {
+  const schema = algorithmParams[algoName];
+  const opts = {};
+  if (!schema || !schema.params) return opts;
+  for (const p of schema.params) {
+    if (preserveAuto) {
+      opts[p.id] = p.default;
+    } else if (p.type === 'range') {
+      opts[p.id] = typeof p.default === 'number' ? p.default : Math.round((p.min + p.max) / 2);
+    } else if (p.type === 'boolean') {
+      opts[p.id] = Boolean(p.default);
+    } else {
+      opts[p.id] = p.default;
+    }
+  }
+  return opts;
+}

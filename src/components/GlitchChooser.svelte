@@ -4,8 +4,9 @@
   import { onMount, onDestroy } from 'svelte';
   import * as dat from 'dat.gui';
   import { gleech } from '../core/gleech-engine.js';
-  import { algorithmParams } from '../core/algorithm-params.js';
+  import { algorithmParams, getDefaultOptions } from '../core/algorithm-params.js';
   import { workerPool } from '../workers/worker-pool.js';
+  import AlgorithmSelect from './AlgorithmSelect.svelte';
   import {
     loadImageFromFile,
     createDefaultTestImage,
@@ -46,22 +47,7 @@
   }
 
   function initOptionsForFunction(fnName) {
-    const schema = algorithmParams[fnName];
-    const initialOpts = {};
-    if (schema && schema.params) {
-      for (const p of schema.params) {
-        if (p.type === 'range') {
-          initialOpts[p.id] = typeof p.default === 'number' ? p.default : Math.round((p.min + p.max) / 2);
-        } else if (p.type === 'boolean') {
-          initialOpts[p.id] = Boolean(p.default);
-        } else if (p.type === 'select') {
-          initialOpts[p.id] = p.default;
-        } else {
-          initialOpts[p.id] = p.default;
-        }
-      }
-    }
-    currentOptions = initialOpts;
+    currentOptions = getDefaultOptions(fnName);
   }
 
   function buildGui() {
@@ -326,59 +312,12 @@
     </select>
   </div>
   
-  <select id="functions" bind:value={selectedFunction}>
-    {#if gleech.categories}
-      <optgroup label="Presets">
-        {#each gleech.categories.presets as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="Databending & Byte Corruption">
-        {#each gleech.categories.databending as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="JPEG & Anti-JPEG Corruption">
-        {#each gleech.categories.jpegCorrupt as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="Digital TV & Broadcast">
-        {#each gleech.categories.digitalTV as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="Analog TV & CRT">
-        {#each gleech.categories.analogCRT as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="Dithering">
-        {#each gleech.categories.dithering as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="Pixel Sorting">
-        {#each gleech.categories.pixelSorting as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="Geometry & Slicing">
-        {#each gleech.categories.geometry as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-      <optgroup label="Color Shifts">
-        {#each gleech.categories.colorShifts as fn}
-          <option value={fn}>{fn}</option>
-        {/each}
-      </optgroup>
-    {:else}
-      {#each gleech.all as fn}
-        <option value={fn}>{fn}</option>
-      {/each}
-    {/if}
-  </select>
+  <AlgorithmSelect
+    id="functions"
+    bind:value={selectedFunction}
+    categories={gleech.categories}
+    all={gleech.all}
+  />
 
   <!-- dat.GUI PARAMETER PANEL -->
   <div class="param-panel">

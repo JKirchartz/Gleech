@@ -4,7 +4,7 @@
   import { onMount, onDestroy } from 'svelte';
   import * as dat from 'dat.gui';
   import { gleech } from '../core/gleech-engine.js';
-  import { algorithmParams } from '../core/algorithm-params.js';
+  import { algorithmParams, getDefaultOptions } from '../core/algorithm-params.js';
   import { workerPool } from '../workers/worker-pool.js';
   import {
     loadImageFromFile,
@@ -36,25 +36,6 @@
   function clearTileTimers() {
     Object.values(tileDebounceTimers).forEach(t => clearTimeout(t));
     tileDebounceTimers = {};
-  }
-
-  function getDefaultOptions(algo) {
-    const schema = algorithmParams[algo];
-    const opts = {};
-    if (schema && schema.params) {
-      for (const p of schema.params) {
-        if (p.type === 'range') {
-          opts[p.id] = typeof p.default === 'number' ? p.default : Math.round((p.min + p.max) / 2);
-        } else if (p.type === 'boolean') {
-          opts[p.id] = Boolean(p.default);
-        } else if (p.type === 'select') {
-          opts[p.id] = p.default;
-        } else {
-          opts[p.id] = p.default;
-        }
-      }
-    }
-    return opts;
   }
 
   async function handleFileInput(e) {

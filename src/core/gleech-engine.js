@@ -1,5 +1,14 @@
-import { algorithmParams } from './algorithm-params.js';
+import { algorithmParams, getCategoriesFromParams } from './algorithm-params.js';
 import * as databendModule from './databend.js';
+import {
+  computeLumaFloat,
+  computeSobelField,
+  computeVoronoiCells,
+  applyFft2D,
+  DIFFUSION_KERNELS,
+  applyErrorDiffusion,
+  applyOrderedBayer
+} from './engine-math.js';
 
 /**
  * @file gleech-engine.js
@@ -17,38 +26,18 @@ var gleech = (function(gleech) {
   var imageData, originalImageData;
 
   /**
-   * Algorithm categories grouping all glitch filters.
+   * Algorithm categories grouping all glitch filters (derived from algorithmParams).
    * @type {Object.<string, string[]>}
    */
-  gleech.categories = {
-    presets: ['theWorks', 'randomGlitch', 'glitch', 'preset1', 'preset2', 'preset3', 'preset4'],
-    jpegCorrupt: ['jpegBlockRot', 'mosquitoRings', 'chromaBleed420', 'huffmanSlip', 'nyquistPoison', 'restartMarkerDrop', 'quantizeCrush', 'subsamplingShear', 'ghostBlocks', 'haarWaveletCorrupt', 'phaseSpectrumGlitch', 'radonSinogram', 'fftHologramFilter'],
-    digitalTV: ['tsPacketLoss', 'macroblockFreeze', 'digitalArtifacts', 'datamoshBloom', 'attributeClash', 'teletextMosaic', 'amigaHam6'],
-    analogCRT: ['DrumrollHorizontal', 'DrumrollVertical', 'DrumrollHorizontalWave', 'DrumrollVerticalWave', 'vcrTracking', 'verticalHold', 'antennaGhost', 'interlaceJitter', 'ntscRainbow', 'crtPhosphorMask', 'analogVideoFeedback', 'ruttEtraSynth', 'anamorphicGlare', 'apple2NtscArtifact'],
-    dithering: ['ditherFloydSteinberg', 'ditherAtkinsons', 'ditherBayer', 'ditherBayer3', 'dither8Bit', 'ditherHalftone', 'ditherBitmask', 'ditherRandom', 'ditherRandom3', 'ditherRiemersma', 'ditherBlueNoise', 'gameBoyLcd', 'guillocheEngrave', 'cgaPalette4Color'],
-    pixelSorting: ['pixelFunk', 'superPixelFunk', 'sort', 'shortsort', 'shortdumbsort', 'slicesort', 'sortStripe', 'sortRows', 'randomSortRows', 'dumbSortRows', 'pixelSort', 'edgePixelSort', 'edgeMotionSort', 'meltSort', 'extremeEdgeMotionSort', 'extremeMeltSort', 'edgeCascadeSort', 'diagonalPixelSort', 'polarPixelSort', 'anisotropicFlowSort', 'voronoiPixelSort', 'sierpinskiXorSort'],
-    geometry: ['slice', 'slice2', 'slice3', 'superSlice', 'superSlice2', 'scanlines', 'focusImage', 'fractal', 'fractal2', 'fractalGhosts', 'fractalGhosts2', 'fractalGhosts3', 'fractalGhosts4', 'quadtreeShatter', 'voronoiShatter', 'seamCarveMelt', 'slitScanWarp', 'complexOrbitWarp', 'kuwaharaOilMelt', 'curlFluidMarbling', 'conformalDroste', 'kaleidoscopeFold', 'waveCaustics', 'peronaMalikDiffusion', 'lineIntegralConv'],
-    colorShifts: ['rgb_glitch', 'superShift', 'colorShift', 'colorShift2', 'redShift', 'greenShift', 'blueShift', 'invert', 'radialChromaticAberration', 'bitPlaneXor', 'clutScramble', 'deepDreamApprox', 'liquidChrome', 'solarizeMackie', 'oklchHarmonizer'],
-    databending: ['databend', 'headerShear', 'bytebeatRaster', 'audioEchoBend', 'pngFilterRunaway', 'hilbertCurveBend', 'cellularAutomataBend', 'reactionDiffusionCorrupt', 'physarumSlime', 'lichtenbergArcs', 'conwayLifeGlitch']
-  };
+  gleech.categories = getCategoriesFromParams(algorithmParams);
 
   /**
    * Master list of all algorithm names.
    * @type {string[]}
    */
-  gleech.all = [
-    ...gleech.categories.presets,
-    ...gleech.categories.jpegCorrupt,
-    ...gleech.categories.digitalTV,
-    ...gleech.categories.analogCRT,
-    ...gleech.categories.dithering,
-    ...gleech.categories.pixelSorting,
-    ...gleech.categories.geometry,
-    ...gleech.categories.colorShifts,
-    ...gleech.categories.databending
-  ];
+  gleech.all = Object.values(gleech.categories).flat();
 
-  /* Structured parameter metadata and configurable controls for all 68 glitch commands */
+  /* Structured parameter metadata and configurable controls for all glitch commands */
   gleech.commands = algorithmParams;
   gleech.parameters = algorithmParams;
 
@@ -70,14 +59,7 @@ var gleech = (function(gleech) {
     return this;
   };
 
-  /* --- Core Helpers & Comparators --- */
-  function pushErr(data, idx, errs, fraction) {
-    data[idx]     = data[idx]     + fraction * errs[0];
-    data[idx + 1] = data[idx + 1] + fraction * errs[1];
-    data[idx + 2] = data[idx + 2] + fraction * errs[2];
-  }
-  var n = pushErr;
-
+  /* --- Core Helpers --- */
   function getOpt(options, key, autoFallback, defaultVal) {
     if (options != null) {
       if (typeof options === 'object') {
@@ -100,46 +82,19 @@ var gleech = (function(gleech) {
     }
     return typeof autoFallback === 'function' ? autoFallback() : defaultVal;
   }
-  var r = getOpt;
 
   function randFloor(max) { return Math.floor(Math.random() * max); }
-  var i = randFloor;
-
   function randRound(max) { return Math.round(Math.random() * max); }
-  var a = randRound;
-
   function randRange(min, max) { return Math.round(Math.random() * max) + min; }
-  var o = randRange;
-
   function coinToss() { return Math.random() > 0.5; }
-  var s = coinToss;
-
-  function randomPair(min, max) {
-    var first = Math.round(randRange(min, max));
-    return [first, Math.round(randRange(first, max))];
-  }
-  var c = randomPair;
+  function randChoice(arr) { return arr[randFloor(arr.length)]; }
+  function chance(percentage) { return Math.random() < (percentage / 100); }
 
   function sortedRandomPair(min, max) {
-    var p1 = Math.round(randRange(min, max)),
-      p2 = Math.round(randRange(min, max));
+    var p1 = Math.round(randRange(min, max));
+    var p2 = Math.round(randRange(min, max));
     return p1 < p2 ? [p1, p2] : [p2, p1];
   }
-  var l = sortedRandomPair;
-
-  function randChoice(arr) { return arr[randFloor(arr.length)]; }
-  var u = randChoice;
-
-  function chance(percentage) { return Math.random() < (percentage / 100); }
-  var d = chance;
-
-  function leftSort(first, second) { return Number(first) - Number(second); }
-  var f = leftSort;
-
-  function rightSort(first, second) { return Number(second) - Number(first); }
-  var p = rightSort;
-
-  var t = gleech;
 
   /* --- Core Pixel Sorting Engine (DRY / Any-Length Arrays) --- */
   var CELL_CYCLE_SORT_METHODS = ['luma', 'hue', 'saturation', 'red', 'green', 'blue', 'uint32', 'dumbsort'];
@@ -166,15 +121,6 @@ var gleech = (function(gleech) {
       return CELL_CYCLE_SORT_METHODS[idx];
     }
     return method || 'luma';
-  }
-
-  function computeLumaFloat(data, totalPixels) {
-    var count = totalPixels != null ? totalPixels : (data.length >>> 2);
-    var luma = new Float32Array(count);
-    for (var i = 0, p = 0; p < count; i += 4, p++) {
-      luma[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-    }
-    return luma;
   }
 
   function computePixelScore(px, method) {
@@ -373,7 +319,37 @@ var gleech = (function(gleech) {
    * @param {number|string} [options.size=4] - Cluster block size in pixels
    * @returns {ImageData} Mutated image data
    */
-  gleech.dither8Bit = function dither8Bit(e,t){for(var n=e.width,i=e.height,a=e.data,o=Math.max(1,Math.round(r(t,`size`,null,4))),s,c,l,u,d,f,p=0;p<i;p+=o)for(var m=0;m<n;m+=o){s=0,c=0,l=0;for(var h=0,g,_;h<o;h++)for(g=0;g<o;g++)_=4*(n*(p+h)+(m+g)),s+=a[_],c+=a[_+1],l+=a[_+2];for(u=s/(o*o)>127?255:0,d=c/(o*o)>127?255:0,f=l/(o*o)>127?255:0,h=0;h<o;h++)for(g=0;g<o;g++)_=4*(n*(p+h)+(m+g)),a[_]=u,a[_+1]=d,a[_+2]=f}return e};
+  gleech.dither8Bit = function dither8Bit(imageData, options) {
+    var width = imageData.width, height = imageData.height, data = imageData.data;
+    var size = Math.max(1, Math.round(getOpt(options, 'size', null, 4)));
+    var area = size * size;
+
+    for (var y = 0; y < height; y += size) {
+      for (var x = 0; x < width; x += size) {
+        var sumR = 0, sumG = 0, sumB = 0;
+        for (var dy = 0; dy < size; dy++) {
+          for (var dx = 0; dx < size; dx++) {
+            var idx = 4 * (width * (y + dy) + (x + dx));
+            sumR += data[idx];
+            sumG += data[idx + 1];
+            sumB += data[idx + 2];
+          }
+        }
+        var outR = sumR / area > 127 ? 255 : 0;
+        var outG = sumG / area > 127 ? 255 : 0;
+        var outB = sumB / area > 127 ? 255 : 0;
+        for (var dy2 = 0; dy2 < size; dy2++) {
+          for (var dx2 = 0; dx2 < size; dx2++) {
+            var outIdx = 4 * (width * (y + dy2) + (x + dx2));
+            data[outIdx] = outR;
+            data[outIdx + 1] = outG;
+            data[outIdx + 2] = outB;
+          }
+        }
+      }
+    }
+    return imageData;
+  };
 
   /**
    * 3x3 halftone dot screen dithering.
@@ -384,7 +360,40 @@ var gleech = (function(gleech) {
    * @param {number|string} [options.size=3] - Dot grid size
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherHalftone = function ditherHalftone(e,t){var n=e.width,i=e.height,a=e.data;Math.max(2,Math.round(r(t,`size`,null,3)));for(var o=0;o<=i-2;o+=3)for(var s=0;s<=n-2;s+=3){for(var c=0,l=0,u=0,d=[],f=0,p=0;p<3;p++)for(var m=0;m<3;m++){var h=4*(n*(o+p)+(s+m));c+=a[h],l+=a[h+1],u+=a[h+2],a[h]=a[h+1]=a[h+2]=255,d.push(h),f++}var g=c/9>127?255:0,_=l/9>127?255:0,v=u/9>127?255:0,y=(g+_+v)/3,b=Math.round(y*9/255);b<9&&(a[d[4]]=g,a[d[4]+1]=_,a[d[4]+2]=v),b<8&&(a[d[5]]=g,a[d[5]+1]=_,a[d[5]+2]=v),b<7&&(a[d[1]]=g,a[d[1]+1]=_,a[d[1]+2]=v),b<6&&(a[d[6]]=g,a[d[6]+1]=_,a[d[6]+2]=v),b<5&&(a[d[3]]=g,a[d[3]+1]=_,a[d[3]+2]=v),b<4&&(a[d[8]]=g,a[d[8]+1]=_,a[d[8]+2]=v),b<3&&(a[d[2]]=g,a[d[2]+1]=_,a[d[2]+2]=v),b<2&&(a[d[0]]=g,a[d[0]+1]=_,a[d[0]+2]=v),b<1&&(a[d[7]]=g,a[d[7]+1]=_,a[d[7]+2]=v)}return e};
+  gleech.ditherHalftone = function ditherHalftone(imageData, options) {
+    var width = imageData.width, height = imageData.height, data = imageData.data;
+    getOpt(options, 'size', null, 3);
+    var dotOrder = [4, 5, 1, 6, 3, 8, 2, 0, 7];
+
+    for (var y = 0; y <= height - 2; y += 3) {
+      for (var x = 0; x <= width - 2; x += 3) {
+        var sumR = 0, sumG = 0, sumB = 0;
+        var blockIndices = [];
+        for (var dy = 0; dy < 3; dy++) {
+          for (var dx = 0; dx < 3; dx++) {
+            var idx = 4 * (width * (y + dy) + (x + dx));
+            sumR += data[idx];
+            sumG += data[idx + 1];
+            sumB += data[idx + 2];
+            data[idx] = data[idx + 1] = data[idx + 2] = 255;
+            blockIndices.push(idx);
+          }
+        }
+        var qR = sumR / 9 > 127 ? 255 : 0;
+        var qG = sumG / 9 > 127 ? 255 : 0;
+        var qB = sumB / 9 > 127 ? 255 : 0;
+        var avgLuma = (qR + qG + qB) / 3;
+        var whiteDots = Math.round((avgLuma * 9) / 255);
+        for (var k = 0; k < 9 - whiteDots; k++) {
+          var targetIdx = blockIndices[dotOrder[k]];
+          data[targetIdx] = qR;
+          data[targetIdx + 1] = qG;
+          data[targetIdx + 2] = qB;
+        }
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Atkinson error-diffusion dithering (Bill Atkinson / Apple MacPaint).
@@ -395,7 +404,10 @@ var gleech = (function(gleech) {
    * @param {number} [options.threshold=128] - Luminance cutoff threshold (0-255)
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherAtkinsons = function ditherAtkinsons(e,t){for(var i=e.width,a=e.height,o=e.data,s=r(t,`threshold`,null,128),c=0;c<a;c++)for(var l=0;l<i;l++){var u=4*(c*i+l),d=o[u],f=o[u+1],p=o[u+2],m=d>s?255:0,h=f>s?255:0,g=p>s?255:0;o[u]=m,o[u+1]=h,o[u+2]=g;var _=d-m,v=f-h,y=p-g,b=0;l<i-1&&(b=u+4,n(o,b,[_,v,y],1/8),c<a-1&&(b=b+i*4+4,n(o,b,[_,v,y],1/8)),l<i-2&&(b=u+8,n(o,b,[_,v,y],1/8))),c<a-1&&(b=u+i*4,n(o,b,[_,v,y],1/8),l>0&&(b-=4,n(o,b,[_,v,y],1/8)),c<a-2&&(b=u+2*i*4,n(o,b,[_,v,y],1/8)))}return e};
+  gleech.ditherAtkinsons = function ditherAtkinsons(imageData, options) {
+    var threshold = getOpt(options, 'threshold', null, 128);
+    return applyErrorDiffusion(imageData, DIFFUSION_KERNELS.atkinsons, threshold);
+  };
 
   /**
    * Floyd-Steinberg error-diffusion dithering.
@@ -406,18 +418,24 @@ var gleech = (function(gleech) {
    * @param {number} [options.threshold=128] - Luminance cutoff threshold (0-255)
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherFloydSteinberg = function ditherFloydSteinberg(e,t){for(var i=e.width,a=e.height,o=e.data,s=r(t,`threshold`,null,128),c=0;c<a;c++)for(var l=0;l<i;l++){var u=4*(c*i+l),d=o[u],f=o[u+1],p=o[u+2],m=d>s?255:0,h=f>s?255:0,g=p>s?255:0;o[u]=m,o[u+1]=h,o[u+2]=g;var _=d-m,v=f-h,y=p-g,b=0,x=0,S=0,C=0;l<i-1&&(b=u+4,n(o,b,[_,v,y],7/16),c<a-1&&(C=b+i*4,n(o,C,[_,v,y],1/16))),c<a-1&&(x=u+i*4,n(o,x,[_,v,y],5/16),l>0&&(S=x-4,n(o,S,[_,v,y],3/16)))}return e};
+  gleech.ditherFloydSteinberg = function ditherFloydSteinberg(imageData, options) {
+    var threshold = getOpt(options, 'threshold', null, 128);
+    return applyErrorDiffusion(imageData, DIFFUSION_KERNELS.floydSteinberg, threshold);
+  };
 
   /**
    * Bayer matrix ordered threshold dithering (monochrome).
-   * Uses recursive 2x2, 3x3, 4x4, or 8x8 index matrices to eliminate banding without error diffusion.
+   * Uses recursive 3x3, 4x4, or 8x8 index matrices to eliminate banding without error diffusion.
    *
    * @param {ImageData} imageData - Target canvas image data
    * @param {Object} [options] - Configuration options
    * @param {number|string} [options.mapIndex] - Threshold matrix preset index
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherBayer = function ditherBayer(e,t){for(var n=e.width,a=e.height,o=e.data,s=[[[3,7,4],[6,1,9],[2,8,5]],[[1,9,3,11],[13,5,15,7],[4,12,2,10],[16,8,14,6]],[[1,49,13,61,4,52,16,64],[33,17,45,29,36,20,48,32],[9,57,5,53,12,60,8,56],[41,25,37,21,44,28,40,24],[3,51,15,63,2,50,14,62],[35,19,47,31,34,18,46,30],[11,59,7,55,10,58,6,54],[43,27,39,23,42,26,38,22]]],c=r(t,`mapIndex`,function(){return i(s.length)}),l=s[Math.abs(c)%s.length],u=l.length,d=0;d<a;d++)for(var f=0;f<n;f++){var p=4*(d*n+f),m=(.3*o[p]+.59*o[p+1]+.11*o[p+2])*17/255<l[f%u][d%u]?0:255;o[p]=o[p+1]=o[p+2]=m}return e};
+  gleech.ditherBayer = function ditherBayer(imageData, options) {
+    var mapIndex = getOpt(options, 'mapIndex', function() { return randFloor(3); });
+    return applyOrderedBayer(imageData, mapIndex, false);
+  };
 
   /**
    * Bayer 3-bit RGB ordered threshold dithering.
@@ -428,7 +446,10 @@ var gleech = (function(gleech) {
    * @param {number|string} [options.mapIndex] - Threshold matrix preset index
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherBayer3 = function ditherBayer3(e,t){for(var n=e.width,a=e.height,o=e.data,s=[[[3,7,4],[6,1,9],[2,8,5]],[[1,9,3,11],[13,5,15,7],[4,12,2,10],[16,8,14,6]],[[1,49,13,61,4,52,16,64],[33,17,45,29,36,20,48,32],[9,57,5,53,12,60,8,56],[41,25,37,21,44,28,40,24],[3,51,15,63,2,50,14,62],[35,19,47,31,34,18,46,30],[11,59,7,55,10,58,6,54],[43,27,39,23,42,26,38,22]]],c=r(t,`mapIndex`,function(){return i(s.length)}),l=s[Math.abs(c)%s.length],u=l.length,d=0;d<a;d++)for(var f=0;f<n;f++){var p=4*(d*n+f);o[p]=o[p]*17/255<l[f%u][d%u]?0:255,o[p+1]=o[p+1]*17/255<l[f%u][d%u]?0:255,o[p+2]=o[p+2]*17/255<l[f%u][d%u]?0:255}return e};
+  gleech.ditherBayer3 = function ditherBayer3(imageData, options) {
+    var mapIndex = getOpt(options, 'mapIndex', function() { return randFloor(3); });
+    return applyOrderedBayer(imageData, mapIndex, true);
+  };
 
   /**
    * Stochastic white noise dithering.
@@ -439,7 +460,17 @@ var gleech = (function(gleech) {
    * @param {number} [options.threshold] - Noise threshold limit (0-255)
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherRandom = function ditherRandom(e,t){for(var n=e.width,i=e.height,o=e.data,s=r(t,`threshold`,null,null),c=0,l,u,d=n*i*4;c<d;c+=4)u=(o[c]+o[c+1]+o[c+2])/3%255,l=u<(s??a(128))?0:255,o[c]=o[c+1]=o[c+2]=l;return e};
+  gleech.ditherRandom = function ditherRandom(imageData, options) {
+    var data = imageData.data;
+    var threshold = getOpt(options, 'threshold', null, null);
+    for (var i = 0, len = imageData.width * imageData.height * 4; i < len; i += 4) {
+      var avg = ((data[i] + data[i + 1] + data[i + 2]) / 3) % 255;
+      var cutoff = threshold != null ? threshold : randRound(128);
+      var out = avg < cutoff ? 0 : 255;
+      data[i] = data[i + 1] = data[i + 2] = out;
+    }
+    return imageData;
+  };
 
   /**
    * Stochastic 3-bit RGB white noise dithering.
@@ -450,7 +481,17 @@ var gleech = (function(gleech) {
    * @param {number} [options.threshold] - Noise threshold limit (0-255)
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherRandom3 = function ditherRandom3(e,t){for(var n=e.width,i=e.height,o=e.data,s=r(t,`threshold`,null,null),c=0,l=n*i*4;c<l;c+=4){var u=s??a(128);o[c]=o[c]<u?0:255,o[c+1]=o[c+1]<u?0:255,o[c+2]=o[c+2]<u?0:255}return e};
+  gleech.ditherRandom3 = function ditherRandom3(imageData, options) {
+    var data = imageData.data;
+    var threshold = getOpt(options, 'threshold', null, null);
+    for (var i = 0, len = imageData.width * imageData.height * 4; i < len; i += 4) {
+      var cutoff = threshold != null ? threshold : randRound(128);
+      data[i]     = data[i]     < cutoff ? 0 : 255;
+      data[i + 1] = data[i + 1] < cutoff ? 0 : 255;
+      data[i + 2] = data[i + 2] < cutoff ? 0 : 255;
+    }
+    return imageData;
+  };
 
   /**
    * Bitwise logical OR masking across color channels.
@@ -461,7 +502,16 @@ var gleech = (function(gleech) {
    * @param {number} [options.mask] - Bitmask integer applied via bitwise OR
    * @returns {ImageData} Mutated image data
    */
-  gleech.ditherBitmask = function ditherBitmask(e,t){for(var n=e.width,i=e.height,a=e.data,s=Math.round(r(t,`mask`,function(){return o(1,125)})),c=0,l=n*i*4;c<l;c+=4)a[c]|=s,a[c+1]|=s,a[c+2]|=s;return e};
+  gleech.ditherBitmask = function ditherBitmask(imageData, options) {
+    var data = imageData.data;
+    var mask = Math.round(getOpt(options, 'mask', function() { return randRange(1, 125); }));
+    for (var i = 0, len = imageData.width * imageData.height * 4; i < len; i += 4) {
+      data[i]     |= mask;
+      data[i + 1] |= mask;
+      data[i + 2] |= mask;
+    }
+    return imageData;
+  };
 
   /**
    * Cyclic RGB channel permutation.
@@ -472,7 +522,18 @@ var gleech = (function(gleech) {
    * @param {string} [options.mode='random'] - Rotation direction ('forward', 'reverse', 'random')
    * @returns {ImageData} Mutated image data
    */
-  gleech.colorShift = function colorShift(e,t){for(var n=e.width,i=e.height,a=e.data,o=r(t,`mode`,null,`random`),c=o===`forward`||o!==`reverse`&&s(),l=0,u=n*i*4;l<u;l+=4){var d=a[l],f=a[l+1],p=a[l+2];a[l]=c?f:p,a[l+1]=c?p:d,a[l+2]=c?d:f}return e};
+  gleech.colorShift = function colorShift(imageData, options) {
+    var data = imageData.data;
+    var mode = getOpt(options, 'mode', null, 'random');
+    var forward = mode === 'forward' || (mode !== 'reverse' && coinToss());
+    for (var i = 0, len = imageData.width * imageData.height * 4; i < len; i += 4) {
+      var rVal = data[i], gVal = data[i + 1], bVal = data[i + 2];
+      data[i]     = forward ? gVal : bVal;
+      data[i + 1] = forward ? bVal : rVal;
+      data[i + 2] = forward ? rVal : gVal;
+    }
+    return imageData;
+  };
 
   /**
    * Fast 32-bit integer channel rotation.
@@ -483,78 +544,55 @@ var gleech = (function(gleech) {
    * @param {string} [options.mode='random'] - Rotation direction
    * @returns {ImageData} Mutated image data
    */
-  gleech.colorShift2 = function colorShift2(e,t){e.width,e.height;for(var n=new Uint32Array(e.data.buffer),i=r(t,`mode`,null,`random`),a=i===`forward`||i!==`reverse`&&s(),o=0,c=n.length;o<c;o++){var l=n[o]>>24&255,u=n[o]>>16&255,d=n[o]>>8&255,f=n[o]&255;u=(a?d:f)&255,d=(a?f:u)&255,f=(a?u:d)&255,n[o]=(l<<24)+(u<<16)+(d<<8)+f}return e};
+  gleech.colorShift2 = function colorShift2(imageData, options) {
+    var data = imageData.data;
+    var pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+    var mode = getOpt(options, 'mode', null, 'random');
+    var forward = mode === 'forward' || (mode !== 'reverse' && coinToss());
+    for (var idx = 0; idx < pixels.length; idx++) {
+      var px = pixels[idx];
+      var a = (px >>> 24) & 0xFF;
+      var c2 = (px >>> 16) & 0xFF;
+      var c1 = (px >>> 8) & 0xFF;
+      var c0 = px & 0xFF;
+      var n2 = forward ? c1 : c0;
+      var n1 = forward ? c0 : c2;
+      var n0 = forward ? c2 : c1;
+      pixels[idx] = ((a << 24) | (n2 << 16) | (n1 << 8) | n0) >>> 0;
+    }
+    return imageData;
+  };
+
+  function applyChannelBoost(imageData, options, targetChannel) {
+    var data = imageData.data;
+    var shift = Math.max(1, Math.round(getOpt(options, 'amount', function() { return randRange(1, 64); })));
+    for (var i = 0, len = imageData.width * imageData.height * 4; i < len; i += 4) {
+      for (var ch = 0; ch < 3; ch++) {
+        data[i + ch] = ch === targetChannel ? Math.min(255, data[i + ch] + shift) : data[i + ch] - shift;
+      }
+    }
+    return imageData;
+  }
 
   /**
    * Selective green color spectrum boost and complementary channel subtraction.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.amount] - Shift offset (1-128)
-   * @returns {ImageData} Mutated image data
    */
   gleech.greenShift = function greenShift(imageData, options) {
-    var width = imageData.width,
-      height = imageData.height,
-      data = imageData.data;
-    var shift = Math.max(1, Math.round(getOpt(options, 'amount', function() {
-      return randRange(1, 64);
-    })));
-    for (var i = 0, len = width * height * 4; i < len; i += 4) {
-      var boosted = data[i + 1] + shift;
-      data[i]     -= shift;
-      data[i + 1] = boosted > 255 ? 255 : boosted;
-      data[i + 2] -= shift;
-    }
-    return imageData;
+    return applyChannelBoost(imageData, options, 1);
   };
 
   /**
    * Selective red color spectrum boost and complementary channel subtraction.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.amount] - Shift offset (1-128)
-   * @returns {ImageData} Mutated image data
    */
   gleech.redShift = function redShift(imageData, options) {
-    var width = imageData.width,
-      height = imageData.height,
-      data = imageData.data;
-    var shift = Math.max(1, Math.round(getOpt(options, 'amount', function() {
-      return randRange(1, 64);
-    })));
-    for (var i = 0, len = width * height * 4; i < len; i += 4) {
-      var boosted = data[i] + shift;
-      data[i]     = boosted > 255 ? 255 : boosted;
-      data[i + 1] -= shift;
-      data[i + 2] -= shift;
-    }
-    return imageData;
+    return applyChannelBoost(imageData, options, 0);
   };
 
   /**
    * Selective blue color spectrum boost and complementary channel subtraction.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.amount] - Shift offset (1-128)
-   * @returns {ImageData} Mutated image data
    */
   gleech.blueShift = function blueShift(imageData, options) {
-    var width = imageData.width,
-      height = imageData.height,
-      data = imageData.data;
-    var shift = Math.max(1, Math.round(getOpt(options, 'amount', function() {
-      return randRange(1, 64);
-    })));
-    for (var i = 0, len = width * height * 4; i < len; i += 4) {
-      var boosted = data[i + 2] + shift;
-      data[i]     -= shift;
-      data[i + 1] -= shift;
-      data[i + 2] = boosted > 255 ? 255 : boosted;
-    }
-    return imageData;
+    return applyChannelBoost(imageData, options, 2);
   };
 
   /**
@@ -605,146 +643,241 @@ var gleech = (function(gleech) {
    * @param {string} [options.color='random'] - Tint channel ('red', 'green', 'blue', 'random')
    * @returns {ImageData} Mutated image data
    */
-  gleech.superPixelFunk = function superPixelFunk(e,t){for(var n=new Uint32Array(e.data.buffer),i=e.height,a=e.width,c=Math.max(1,Math.round(r(t,`pixelation`,function(){return o(2,15)}))),l=r(t,`chance`,null,50),f=r(t,`color`,null,`random`),p=0;p<i;p+=c)for(var m=0;m<a;m+=c)if(d(l)){for(var h=s(),g=f===`red`?16711680:f===`green`?65280:f===`blue`?255:u([16711680,65280,255]),_=s()?p*a+m:p*a+(m-c*2),v=0;v<c;v++)for(var y=0;y<c;y++)if(m+y<a){var b=a*(p+v)+(m+y);n[b]=h?n[_]:n[b]|g}}return e};
+  gleech.superPixelFunk = function superPixelFunk(imageData, options) {
+    var data = imageData.data;
+    var pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+    var width = imageData.width, height = imageData.height;
+    var blockSize = Math.max(1, Math.round(getOpt(options, 'pixelation', function() { return randRange(2, 15); })));
+    var prob = getOpt(options, 'chance', null, 50);
+    var color = getOpt(options, 'color', null, 'random');
+
+    for (var y = 0; y < height; y += blockSize) {
+      for (var x = 0; x < width; x += blockSize) {
+        if (!chance(prob)) continue;
+        var cloneMode = coinToss();
+        var tintMask = color === 'red' ? 0xFF0000
+          : color === 'green' ? 0x00FF00
+          : color === 'blue' ? 0x0000FF
+          : randChoice([0xFF0000, 0x00FF00, 0x0000FF]);
+        var srcIdx = coinToss() ? y * width + x : Math.max(0, y * width + (x - blockSize * 2));
+        for (var dy = 0; dy < blockSize && y + dy < height; dy++) {
+          for (var dx = 0; dx < blockSize && x + dx < width; dx++) {
+            var dstIdx = width * (y + dy) + (x + dx);
+            pixels[dstIdx] = cloneMode ? pixels[srcIdx] : (pixels[dstIdx] | tintMask);
+          }
+        }
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Stochastic mosaic decimation.
    * Clones seed pixels across NxN square regions to create chunky mosaic artifacts.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.pixelation] - Block size in pixels
-   * @param {number} [options.chance=50] - Probability percentage per block
-   * @returns {ImageData} Mutated image data
    */
-  gleech.pixelFunk = function pixelFunk(e,t){for(var n=new Uint32Array(e.data.buffer),i=e.height,a=e.width,s=Math.max(1,Math.round(r(t,`pixelation`,function(){return o(2,10)}))),c=r(t,`chance`,null,50),l=0;l<i;l+=s)for(var u=0;u<a;u+=s)if(d(c)){for(var f=l*a+u,p=0;p<s;p++)for(var m=0;m<s;m++)if(u+m<a){var h=a*(l+p)+(u+m);n[h]=n[f]}}return e};
+  gleech.pixelFunk = function pixelFunk(imageData, options) {
+    var data = imageData.data;
+    var pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+    var width = imageData.width, height = imageData.height;
+    var blockSize = Math.max(1, Math.round(getOpt(options, 'pixelation', function() { return randRange(2, 10); })));
+    var prob = getOpt(options, 'chance', null, 50);
+
+    for (var y = 0; y < height; y += blockSize) {
+      for (var x = 0; x < width; x += blockSize) {
+        if (!chance(prob)) continue;
+        var seedPx = pixels[y * width + x];
+        for (var dy = 0; dy < blockSize && y + dy < height; dy++) {
+          for (var dx = 0; dx < blockSize && x + dx < width; dx++) {
+            pixels[width * (y + dy) + (x + dx)] = seedPx;
+          }
+        }
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Coarse block sampling simulating focal blur degradation.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.radius] - Block radius in pixels
-   * @returns {ImageData} Mutated image data
    */
-  gleech.focusImage = function focusImage(e,t){for(var n=new Uint32Array(e.data.buffer),i=e.height,a=e.width,s=Math.max(1,Math.round(r(t,`radius`,function(){return o(2,10)}))),c=0;c<i;c+=s)for(var l=0;l<a;l+=s)for(var u=c*a+l,d=0;d<s;d++)for(var f=0;f<s;f++)if(l+f<a){var p=a*(c+d)+(l+f);n[p]=n[u]}return e};
+  gleech.focusImage = function focusImage(imageData, options) {
+    var data = imageData.data;
+    var pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+    var width = imageData.width, height = imageData.height;
+    var blockSize = Math.max(1, Math.round(getOpt(options, 'radius', function() { return randRange(2, 10); })));
+
+    for (var y = 0; y < height; y += blockSize) {
+      for (var x = 0; x < width; x += blockSize) {
+        var seedPx = pixels[y * width + x];
+        for (var dy = 0; dy < blockSize && y + dy < height; dy++) {
+          for (var dx = 0; dx < blockSize && x + dx < width; dx++) {
+            pixels[width * (y + dy) + (x + dx)] = seedPx;
+          }
+        }
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Contiguous byte buffer segment displacement.
-   * Copies slices of raw image bytes and writes them to stochastic buffer offsets.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.slices=1] - Number of displaced buffer slices
-   * @returns {ImageData} Mutated image data
    */
-  gleech.slice = function slice(e,t){for(var n=e.width,a=e.height,o=e.data,s=Math.max(1,Math.round(r(t,`slices`,null,1))),c=0;c<s;c++){var l=i(n*a*4),u=Math.floor(l/1.7),d=o.subarray(u,l);o.set(d,i(n*a*4-d.length))}return e.data.set(o),e};
+  gleech.slice = function slice(imageData, options) {
+    var data = imageData.data;
+    var slices = Math.max(1, Math.round(getOpt(options, 'slices', null, 1)));
+    for (var s = 0; s < slices; s++) {
+      var end = randFloor(data.length);
+      var start = Math.floor(end / 1.7);
+      var band = data.subarray(start, end);
+      data.set(band, randFloor(Math.max(1, data.length - band.length)));
+    }
+    return imageData;
+  };
 
   /**
    * Fine-grained buffer slicing with stochastic length distributions.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.slices] - Number of slice operations
-   * @returns {ImageData} Mutated image data
    */
-  gleech.slice2 = function slice2(e,t){for(var n=e.width,o=e.height,s=e.data,c=Math.max(1,Math.round(r(t,`slices`,function(){return a(11)}))),l=0;l<c;l++){var u=Math.random()<.75?i(n*o*4):n*o*4,d=Math.floor(u/1.7),f=s.subarray(d,u);s.set(f,i(n*o*4-f.length))}return e.data.set(s),e};
+  gleech.slice2 = function slice2(imageData, options) {
+    var data = imageData.data;
+    var slices = Math.max(1, Math.round(getOpt(options, 'slices', function() { return randRound(11); })));
+    for (var s = 0; s < slices; s++) {
+      var end = Math.random() < 0.75 ? randFloor(data.length) : data.length;
+      var start = Math.floor(end / 1.7);
+      var band = data.subarray(start, end);
+      data.set(band, randFloor(Math.max(1, data.length - band.length)));
+    }
+    return imageData;
+  };
 
   /**
    * Large-offset contiguous buffer slicing.
-   * Displaces fixed-range memory blocks across wide buffer distances.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.slices] - Number of slice operations
-   * @returns {ImageData} Mutated image data
    */
-  gleech.slice3 = function slice3(e,t){for(var n=e.width,s=e.height,c=e.data,l=Math.max(1,Math.round(r(t,`slices`,function(){return a(20)}))),u=0;u<l;u++){var d=i(n*s*4),f=d-o(1e3,5100),p=c.subarray(f,d);c.set(p,i(n*s*4-p.length))}return e.data.set(c),e};
+  gleech.slice3 = function slice3(imageData, options) {
+    var data = imageData.data;
+    var slices = Math.max(1, Math.round(getOpt(options, 'slices', function() { return randRound(20); })));
+    for (var s = 0; s < slices; s++) {
+      var end = randFloor(data.length);
+      var start = Math.max(0, end - randRange(1000, 5100));
+      var band = data.subarray(start, end);
+      data.set(band, randFloor(Math.max(1, data.length - band.length)));
+    }
+    return imageData;
+  };
 
   /**
    * Stochastic combination of slicing algorithms (slice, slice2, slice3).
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.iterations] - Number of random slice passes
-   * @returns {ImageData} Mutated image data
    */
-  gleech.superSlice2 = function superSlice2(e,n){for(var o=[`slice`,`slice2`,`slice3`],s=Math.max(1,Math.round(r(n,`iterations`,function(){return a(o.length)}))),c=0;c<s;c++)e=t[o[i(o.length)]](e);return e};
+  gleech.superSlice2 = function superSlice2(imageData, options) {
+    var variants = ['slice', 'slice2', 'slice3'];
+    var iterations = Math.max(1, Math.round(getOpt(options, 'iterations', function() { return randRound(variants.length); })));
+    for (var k = 0; k < iterations; k++) {
+      imageData = gleech[randChoice(variants)](imageData);
+    }
+    return imageData;
+  };
 
   /**
-   * Cascading triple-slicing pipeline (slice -> slice2 -> slice3).
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.iterations] - Number of cascading iterations
-   * @returns {ImageData} Mutated image data
+   * Cascading triple-slicing pipeline (slice3 -> slice2 -> slice).
    */
-  gleech.superSlice = function superSlice(e,n){for(var i=Math.max(1,Math.round(r(n,`iterations`,function(){return o(1,10)}))),a=0;a<i;a++)e=t.slice(t.slice2(t.slice3(e)));return e};
+  gleech.superSlice = function superSlice(imageData, options) {
+    var iterations = Math.max(1, Math.round(getOpt(options, 'iterations', function() { return randRange(1, 10); })));
+    for (var k = 0; k < iterations; k++) {
+      imageData = gleech.slice(gleech.slice2(gleech.slice3(imageData)));
+    }
+    return imageData;
+  };
 
   /**
    * Self-similar modulo feedback overlay.
-   * Compares source bytes against 2x modulo positions, writing the lesser value.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.ghosts=1] - Number of feedback passes
-   * @returns {ImageData} Mutated image data
    */
-  gleech.fractalGhosts = function fractalGhosts(e,t){for(var n=e.data,i=Math.max(1,Math.round(r(t,`ghosts`,null,1))),a=0;a<i;a++)for(var o=0;o<n.length;o++)parseInt(n[o*2%n.length],10)<parseInt(n[o],10)&&(n[o]=n[o*2%n.length]);return e.data.set(n),e};
+  gleech.fractalGhosts = function fractalGhosts(imageData, options) {
+    var data = imageData.data;
+    var ghosts = Math.max(1, Math.round(getOpt(options, 'ghosts', null, 1)));
+    for (var g = 0; g < ghosts; g++) {
+      for (var idx = 0; idx < data.length; idx++) {
+        var mirror = data[(idx * 2) % data.length];
+        if (mirror < data[idx]) data[idx] = mirror;
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Multiplier-modulated fractal feedback overlay.
-   * Uses configurable step multipliers to project recursive harmonic reflections.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.ghosts] - Feedback pass count and step multiplier
-   * @returns {ImageData} Mutated image data
    */
-  gleech.fractalGhosts2 = function fractalGhosts2(e,t){for(var n=e.data,i=Math.max(2,Math.round(r(t,`ghosts`,function(){return o(2,10)}))),a=0;a<n.length;a++){var s=a*i%n.length;parseInt(n[s],10)<parseInt(n[a],10)&&(n[a]=n[s])}return e.data.set(n),e};
+  gleech.fractalGhosts2 = function fractalGhosts2(imageData, options) {
+    var data = imageData.data;
+    var step = Math.max(2, Math.round(getOpt(options, 'ghosts', function() { return randRange(2, 10); })));
+    for (var idx = 0; idx < data.length; idx++) {
+      var mirror = data[(idx * step) % data.length];
+      if (mirror < data[idx]) data[idx] = mirror;
+    }
+    return imageData;
+  };
 
   /**
    * Channel-isolated fractal feedback overlay.
-   * Confines recursive feedback to specific RGBA byte lanes while maxing non-target lanes.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.ghosts] - Step multiplier
-   * @param {number} [options.channel] - Target byte lane (0-3)
-   * @returns {ImageData} Mutated image data
    */
-  gleech.fractalGhosts3 = function fractalGhosts3(e,t){for(var n=e.data,i=Math.max(1,Math.round(r(t,`ghosts`,function(){return o(1,10)}))),a=Math.round(r(t,`channel`,function(){return o(0,4)})),s=0;s<n.length;s++){if(s%4===a){n[s]=255;continue}var c=s*i%n.length;parseInt(n[c],10)<parseInt(n[s],10)&&(n[s]=n[c])}return e.data.set(n),e};
+  gleech.fractalGhosts3 = function fractalGhosts3(imageData, options) {
+    var data = imageData.data;
+    var step = Math.max(1, Math.round(getOpt(options, 'ghosts', function() { return randRange(1, 10); })));
+    var channel = Math.round(getOpt(options, 'channel', function() { return randRange(0, 4); }));
+    for (var idx = 0; idx < data.length; idx++) {
+      if (idx % 4 === channel) {
+        data[idx] = 255;
+        continue;
+      }
+      var mirror = data[(idx * step) % data.length];
+      if (mirror < data[idx]) data[idx] = mirror;
+    }
+    return imageData;
+  };
 
   /**
    * 2x modulo harmonic feedback on isolated color channels.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.channel] - Target byte lane (0-3)
-   * @returns {ImageData} Mutated image data
    */
-  gleech.fractalGhosts4 = function fractalGhosts4(e,t){for(var n=e.data,i=Math.round(r(t,`channel`,function(){return o(0,4)})),a=0;a<n.length;a++){if(a%4===i){n[a]=255;continue}parseInt(n[a*2%n.length],10)<parseInt(n[a],10)&&(n[a]=n[a*2%n.length])}return e.data.set(n),e};
+  gleech.fractalGhosts4 = function fractalGhosts4(imageData, options) {
+    var data = imageData.data;
+    var channel = Math.round(getOpt(options, 'channel', function() { return randRange(0, 4); }));
+    for (var idx = 0; idx < data.length; idx++) {
+      if (idx % 4 === channel) {
+        data[idx] = 255;
+        continue;
+      }
+      var mirror = data[(idx * 2) % data.length];
+      if (mirror < data[idx]) data[idx] = mirror;
+    }
+    return imageData;
+  };
 
   /**
    * Reverse-scan 32-bit integer fractal feedback.
-   * Traverses packed 32-bit pixels in reverse, feeding modulo reflections into lower values.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.passes=1] - Number of fractal passes
-   * @returns {ImageData} Mutated image data
    */
-  gleech.fractal = function fractal(e,t){for(var n=new Uint32Array(e.data.buffer),i=Math.max(1,Math.round(r(t,`passes`,null,1))),a=0;a<i;a++)for(var o=n.length;o;o--)parseInt(n[o*2%n.length],10)<parseInt(n[o],10)&&(n[o]=n[o*2%n.length]);return e};
+  gleech.fractal = function fractal(imageData, options) {
+    var data = imageData.data;
+    var pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+    var passes = Math.max(1, Math.round(getOpt(options, 'passes', null, 1)));
+    for (var pass = 0; pass < passes; pass++) {
+      for (var idx = pixels.length - 1; idx > 0; idx--) {
+        var mirror = pixels[(idx * 2) % pixels.length];
+        if (mirror < pixels[idx]) pixels[idx] = mirror;
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Forward-scan 32-bit integer fractal feedback with dynamic multiplier.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number} [options.passes] - Iteration count and stride multiplier
-   * @returns {ImageData} Mutated image data
    */
-  gleech.fractal2 = function fractal2(e,t){for(var n=new Uint32Array(e.data.buffer),i=Math.max(2,Math.round(r(t,`passes`,function(){return o(2,8)}))),a=0;a<n.length;a++)parseInt(n[a*i%n.length],10)<parseInt(n[a],10)&&(n[a]=n[a*i%n.length]);return e};
+  gleech.fractal2 = function fractal2(imageData, options) {
+    var data = imageData.data;
+    var pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+    var step = Math.max(2, Math.round(getOpt(options, 'passes', function() { return randRange(2, 8); })));
+    for (var idx = 0; idx < pixels.length; idx++) {
+      var mirror = pixels[(idx * step) % pixels.length];
+      if (mirror < pixels[idx]) pixels[idx] = mirror;
+    }
+    return imageData;
+  };
 
   /**
    * Random short contiguous segment sorting.
@@ -958,7 +1091,22 @@ var gleech = (function(gleech) {
    * @param {string} [options.channel='all'] - Target channel ('all', 'red', 'green', 'blue')
    * @returns {ImageData} Mutated image data
    */
-  gleech.invert = function invert(e,t){var n=r(t,`channel`,null,`all`);if(n===`all`){for(var i=new Uint32Array(e.data.buffer),a=0;a<i.length;a++)i[a]=~i[a]|4278190080;e.data.set(i.buffer)}else for(var o=e.data,s=n===`red`?0:n===`green`?1:2,c=0;c<o.length;c+=4)o[c+s]=255-o[c+s];return e};
+  gleech.invert = function invert(imageData, options) {
+    var data = imageData.data;
+    var channel = getOpt(options, 'channel', null, 'all');
+    if (channel === 'all') {
+      var pixels = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
+      for (var idx = 0; idx < pixels.length; idx++) {
+        pixels[idx] = (~pixels[idx] | 0xFF000000) >>> 0;
+      }
+    } else {
+      var offset = channel === 'red' ? 0 : channel === 'green' ? 1 : 2;
+      for (var i = 0; i < data.length; i += 4) {
+        data[i + offset] = 255 - data[i + offset];
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Chromatic aberration channel displacement.
@@ -1072,7 +1220,26 @@ var gleech = (function(gleech) {
    * @param {number} [options.rolls=1] - Roll intensity
    * @returns {ImageData} Mutated image data
    */
-  gleech.DrumrollVertical = function DrumrollVertical(e,t){var n=e.data,a=e.width,o=e.height;Math.max(1,Math.round(r(t,`rolls`,null,1)));for(var s=0,c=0;c<a;c++){Math.random()>.95&&(s=i(o)),Math.random()>.95&&(s=0);for(var l=0;l<o;l++){var u=(c+l*a)*4,d=l+s;d>o-1&&(d-=o);for(var f=(c+d*a)*4,p=0;p<4;p++)n[f+p]=n[u+p]}}return e.data.set(n),e};
+  gleech.DrumrollVertical = function DrumrollVertical(imageData, options) {
+    var data = imageData.data, width = imageData.width, height = imageData.height;
+    getOpt(options, 'rolls', null, 1);
+    var offsetY = 0;
+    for (var x = 0; x < width; x++) {
+      if (Math.random() > 0.95) offsetY = randFloor(height);
+      if (Math.random() > 0.95) offsetY = 0;
+      for (var y = 0; y < height; y++) {
+        var srcIdx = (x + y * width) * 4;
+        var dstY = y + offsetY;
+        if (dstY > height - 1) dstY -= height;
+        var dstIdx = (x + dstY * width) * 4;
+        data[dstIdx]     = data[srcIdx];
+        data[dstIdx + 1] = data[srcIdx + 1];
+        data[dstIdx + 2] = data[srcIdx + 2];
+        data[dstIdx + 3] = data[srcIdx + 3];
+      }
+    }
+    return imageData;
+  };
 
   /**
    * Horizontal raster sync desynchronization (H-SYNC tear).
@@ -1159,26 +1326,20 @@ var gleech = (function(gleech) {
     var sortScratch = createSortScratch(maxLine);
     var spanCounter = 0;
 
-    var luma = computeLumaFloat(data, totalPixels);
-
+    var luma;
     var edges = null;
     if (mode === 'edge') {
+      var sobelField = computeSobelField(data, width, height, { needMag: true });
+      luma = sobelField.luma;
       edges = new Uint8Array(totalPixels);
-      for (var y = 1; y < height - 1; y++) {
-        var rowOffset = y * width;
-        var prevRow = (y - 1) * width;
-        var nextRow = (y + 1) * width;
-        for (var x = 1; x < width - 1; x++) {
-          var gx = -luma[prevRow + x - 1] + luma[prevRow + x + 1]
-                   - 2 * luma[rowOffset + x - 1] + 2 * luma[rowOffset + x + 1]
-                   - luma[nextRow + x - 1] + luma[nextRow + x + 1];
-          var gy = -luma[prevRow + x - 1] - 2 * luma[prevRow + x] - luma[prevRow + x + 1]
-                   + luma[nextRow + x - 1] + 2 * luma[nextRow + x] + luma[nextRow + x + 1];
-          if (Math.hypot(gx, gy) >= edgeThreshold) {
-            edges[rowOffset + x] = 1;
-          }
+      for (var ey = 1; ey < height - 1; ey++) {
+        var eRow = ey * width;
+        for (var ex = 1; ex < width - 1; ex++) {
+          if (sobelField.mag[eRow + ex] >= edgeThreshold) edges[eRow + ex] = 1;
         }
       }
+    } else {
+      luma = computeLumaFloat(data, totalPixels);
     }
 
     function processLine(count) {
@@ -1300,32 +1461,8 @@ var gleech = (function(gleech) {
    * Computes Rec.601 luminance and Sobel gradient magnitude arrays for edge-guided sorting.
    */
   function computeLumaAndEdgeMag(data, width, height) {
-    var totalPixels = width * height;
-    var luma = computeLumaFloat(data, totalPixels);
-    var edgeMag = new Float32Array(totalPixels);
-
-    for (var y = 0; y < height; y++) {
-      var ym1 = y > 0 ? y - 1 : 0;
-      var yp1 = y < height - 1 ? y + 1 : height - 1;
-      var prevRow = ym1 * width;
-      var curRow = y * width;
-      var nextRow = yp1 * width;
-
-      for (var x = 0; x < width; x++) {
-        var xm1 = x > 0 ? x - 1 : 0;
-        var xp1 = x < width - 1 ? x + 1 : width - 1;
-
-        var gx = -luma[prevRow + xm1] + luma[prevRow + xp1]
-                 - 2 * luma[curRow + xm1] + 2 * luma[curRow + xp1]
-                 - luma[nextRow + xm1] + luma[nextRow + xp1];
-        var gy = -luma[prevRow + xm1] - 2 * luma[prevRow + x] - luma[prevRow + xp1]
-                 + luma[nextRow + xm1] + 2 * luma[nextRow + x] + luma[nextRow + xp1];
-
-        edgeMag[curRow + x] = Math.hypot(gx, gy);
-      }
-    }
-
-    return { luma: luma, edgeMag: edgeMag };
+    var field = computeSobelField(data, width, height, { needMag: true });
+    return { luma: field.luma, edgeMag: field.mag };
   }
 
   /**
@@ -1705,68 +1842,29 @@ var gleech = (function(gleech) {
   };
 
   /**
-   * 2D coordinate loop boilerplate template for custom spatial algorithms.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @returns {ImageData} Image data
+   * 2D coordinate loop boilerplate template.
    */
-  gleech.XYtemplate = function XYtemplate(e){for(var t=new Uint32Array(e.data.buffer),n=e.width,r=e.height,i=0;i<r;++i)for(var a=0;a<n;++a);return e.data.set(t.buffer),e};
+  gleech.XYtemplate = function XYtemplate(imageData) {
+    return imageData;
+  };
 
   /**
-   * Row-by-row iteration boilerplate template for scanline algorithms.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @returns {ImageData} Image data
+   * Row-by-row iteration boilerplate template.
    */
-  gleech.RowTemplate = function RowTemplate(e){var t=new Uint32Array(e.data.buffer),n=e.width;e.height;for(var r=0,i=t.length;r<i;r+=n){var a=Array.apply([],t.subarray(r,r+n));t.set(a,r)}return e.data.set(t.buffer),e};
+  gleech.RowTemplate = function RowTemplate(imageData) {
+    return imageData;
+  };
 
-  /**
-   * Preset 1: Clustered funk, channel shifts, and Floyd-Steinberg dithering.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @returns {ImageData} Mutated image data
-   */
-  gleech.preset1 = function preset1(e){var n=[`ditherRandom3`,`shortdumbsort`,`slice`,`invert`,`shortsort`,`shortsort`,`ditherRandom3`,`DrumrollVerticalWave`,`ditherBayer3`,`dumbSortRows`,`slicesort`,`DrumrollVertical`];for(var r in n)t[n[r]](e);return e};
+  function runAlgorithmSequence(imageData, names) {
+    for (var idx = 0; idx < names.length; idx++) {
+      var fn = gleech[names[idx]];
+      if (typeof fn === 'function') imageData = fn(imageData);
+    }
+    return imageData;
+  }
 
-  /**
-   * Preset 2: Slicing, RGB displacement, and CRT sine wave tearing.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @returns {ImageData} Mutated image data
-   */
-  gleech.preset2 = function preset2(e){var n=[`shortsort`,`slice2`,`fractalGhosts4`,`sort`,`fractalGhosts2`,`colorShift`];for(var r in n)t[n[r]](e);return e};
-
-  /**
-   * Preset 3: Random dithering, radial blur, and scanlines.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @returns {ImageData} Mutated image data
-   */
-  gleech.preset3 = function preset3(e){var n=[`ditherRandom3`,`focusImage`,`scanlines`];for(var r in n)t[n[r]](e);return e};
-
-  /**
-   * Preset 4: Atkinson dithering, focus blur, and noise dither.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @returns {ImageData} Mutated image data
-   */
-  gleech.preset4 = function preset4(e){var n=[`ditherAtkinsons`,`focusImage`,`ditherRandom3`,`focusImage`];for(var r in n)t[n[r]](e);return e};
-
-  /**
-   * Kitchen sink composite glitch pipeline.
-   * Stochastically selects and executes 2 to 5 distinct glitch algorithms
-   * from anywhere except presets, mutilating the original image without overriding it.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number|'auto'} [options.iterations] - Number of glitch algorithms to apply (2–5)
-   * @returns {ImageData} Mutated image data
-   */
-  gleech.theWorks = function theWorks(imageData, options) {
-    var presetNames = (gleech.categories && gleech.categories.presets)
-      ? gleech.categories.presets
-      : ['theWorks', 'randomGlitch', 'glitch', 'preset1', 'preset2', 'preset3', 'preset4'];
-
+  function runRandomGlitchPool(imageData, count) {
+    var presetNames = gleech.categories.presets || [];
     var candidates = gleech.all.filter(function(name) {
       return !presetNames.includes(name) &&
         name !== 'sort' &&
@@ -1774,81 +1872,76 @@ var gleech = (function(gleech) {
         name !== 'RowTemplate' &&
         typeof gleech[name] === 'function';
     });
+    var pool = candidates.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = randFloor(i + 1);
+      var tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    var selected = pool.slice(0, count);
+    imageData = runAlgorithmSequence(imageData, selected);
+    return { imageData: imageData, selected: selected };
+  }
 
+  /**
+   * Preset 1: Clustered funk, channel shifts, and Floyd-Steinberg dithering.
+   */
+  gleech.preset1 = function preset1(imageData) {
+    return runAlgorithmSequence(imageData, [
+      'ditherRandom3', 'shortdumbsort', 'slice', 'invert', 'shortsort', 'shortsort',
+      'ditherRandom3', 'DrumrollVerticalWave', 'ditherBayer3', 'dumbSortRows', 'slicesort', 'DrumrollVertical'
+    ]);
+  };
+
+  /**
+   * Preset 2: Slicing, RGB displacement, and CRT sine wave tearing.
+   */
+  gleech.preset2 = function preset2(imageData) {
+    return runAlgorithmSequence(imageData, ['shortsort', 'slice2', 'fractalGhosts4', 'sort', 'fractalGhosts2', 'colorShift']);
+  };
+
+  /**
+   * Preset 3: Random dithering, radial blur, and scanlines.
+   */
+  gleech.preset3 = function preset3(imageData) {
+    return runAlgorithmSequence(imageData, ['ditherRandom3', 'focusImage', 'scanlines']);
+  };
+
+  /**
+   * Preset 4: Atkinson dithering, focus blur, and noise dither.
+   */
+  gleech.preset4 = function preset4(imageData) {
+    return runAlgorithmSequence(imageData, ['ditherAtkinsons', 'focusImage', 'ditherRandom3', 'focusImage']);
+  };
+
+  /**
+   * Kitchen sink composite glitch pipeline (2–5 distinct non-preset algorithms).
+   */
+  gleech.theWorks = function theWorks(imageData, options) {
     var requested = getOpt(options, 'iterations', null, null);
     if (requested === null || requested === 'auto' || isNaN(requested)) {
       requested = getOpt(options, 'count', null, null);
     }
     var count = (typeof requested === 'number' && !isNaN(requested))
       ? Math.max(2, Math.min(5, Math.round(requested)))
-      : (Math.floor(Math.random() * 4) + 2); // 2, 3, 4, or 5
-
-    // Fisher-Yates shuffle candidate pool to pick distinct glitches
-    var pool = candidates.slice();
-    for (var i = pool.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var tmp = pool[i];
-      pool[i] = pool[j];
-      pool[j] = tmp;
-    }
-
-    var selected = pool.slice(0, count);
-    for (var k = 0; k < selected.length; k++) {
-      var fn = gleech[selected[k]];
-      if (typeof fn === 'function') {
-        imageData = fn(imageData);
-      }
-    }
-
-    gleech.theWorks.lastSelected = selected;
-    return imageData;
+      : (randFloor(4) + 2);
+    var res = runRandomGlitchPool(imageData, count);
+    gleech.theWorks.lastSelected = res.selected;
+    return res.imageData;
   };
 
   /**
-   * Stochastic algorithm sequence applicator.
-   * Selects 2 to 4 random glitch algorithms from non-presets and executes them in sequence.
-   *
-   * @param {ImageData} imageData - Target canvas image data
-   * @param {Object} [options] - Configuration options
-   * @param {number|'auto'} [options.amount] - Number of glitches to apply (2–4)
-   * @returns {ImageData} Mutated image data
+   * Stochastic algorithm sequence applicator (2–4 distinct non-preset algorithms).
    */
   gleech.randomGlitch = function randomGlitch(imageData, options) {
-    var presetNames = (gleech.categories && gleech.categories.presets)
-      ? gleech.categories.presets
-      : ['theWorks', 'randomGlitch', 'glitch', 'preset1', 'preset2', 'preset3', 'preset4'];
-
-    var candidates = gleech.all.filter(function(name) {
-      return !presetNames.includes(name) &&
-        name !== 'sort' &&
-        name !== 'XYtemplate' &&
-        name !== 'RowTemplate' &&
-        typeof gleech[name] === 'function';
-    });
-
     var requested = getOpt(options, 'amount', null, null);
     var count = (typeof requested === 'number' && !isNaN(requested))
       ? Math.max(2, Math.min(4, Math.round(requested)))
-      : (Math.floor(Math.random() * 3) + 2); // 2, 3, or 4
-
-    var pool = candidates.slice();
-    for (var i = pool.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var tmp = pool[i];
-      pool[i] = pool[j];
-      pool[j] = tmp;
-    }
-
-    var selected = pool.slice(0, count);
-    for (var k = 0; k < selected.length; k++) {
-      var fn = gleech[selected[k]];
-      if (typeof fn === 'function') {
-        imageData = fn(imageData);
-      }
-    }
-
-    gleech.randomGlitch.lastSelected = selected;
-    return imageData;
+      : (randFloor(3) + 2);
+    var res = runRandomGlitchPool(imageData, count);
+    gleech.randomGlitch.lastSelected = res.selected;
+    return res.imageData;
   };
 
   /****************************************************************************
@@ -3616,65 +3709,15 @@ var gleech = (function(gleech) {
     var displace = getOpt(options, 'displace', 18, 18);
     var metric = getOpt(options, 'metric', 'euclidean', 'euclidean');
 
-    var total = width * height;
-    var seedX = new Int32Array(cells);
-    var seedY = new Int32Array(cells);
     var seedOffX = new Int32Array(cells);
     var seedOffY = new Int32Array(cells);
-    var cellOwner = new Int32Array(total);
-    cellOwner.fill(-1);
-
     for (var c = 0; c < cells; c++) {
-      var sx = randFloor(width);
-      var sy = randFloor(height);
-      seedX[c] = sx;
-      seedY[c] = sy;
       seedOffX[c] = Math.round((Math.random() - 0.5) * 2 * displace);
       seedOffY[c] = Math.round((Math.random() - 0.5) * 2 * displace);
-      cellOwner[sy * width + sx] = c;
     }
 
-    // Jump Flooding Algorithm (JFA) for O(N log N) Voronoi tessellation
-    var maxDim = Math.max(width, height);
-    var step = 1;
-    while (step * 2 < maxDim) step <<= 1;
-
-    var nextOwner = new Int32Array(total);
-    while (step >= 1) {
-      nextOwner.set(cellOwner);
-      for (var y = 0; y < height; y++) {
-        for (var x = 0; x < width; x++) {
-          var pIdx = y * width + x;
-          var bestSeed = cellOwner[pIdx];
-          var bestDist = Infinity;
-          if (bestSeed >= 0) {
-            var bx = x - seedX[bestSeed], by = y - seedY[bestSeed];
-            bestDist = metric === 'manhattan' ? (Math.abs(bx) + Math.abs(by)) : (bx * bx + by * by);
-          }
-
-          for (var ny = -1; ny <= 1; ny++) {
-            var sy2 = y + ny * step;
-            if (sy2 < 0 || sy2 >= height) continue;
-            for (var nx = -1; nx <= 1; nx++) {
-              if (nx === 0 && ny === 0) continue;
-              var sx2 = x + nx * step;
-              if (sx2 < 0 || sx2 >= width) continue;
-              var cand = cellOwner[sy2 * width + sx2];
-              if (cand < 0) continue;
-              var dx = x - seedX[cand], dy = y - seedY[cand];
-              var d = metric === 'manhattan' ? (Math.abs(dx) + Math.abs(dy)) : (dx * dx + dy * dy);
-              if (d < bestDist) {
-                bestDist = d;
-                bestSeed = cand;
-              }
-            }
-          }
-          nextOwner[pIdx] = bestSeed;
-        }
-      }
-      cellOwner.set(nextOwner);
-      step >>= 1;
-    }
+    var voronoi = computeVoronoiCells(width, height, cells, metric, false);
+    var cellOwner = voronoi.owner;
 
     var src = new Uint8ClampedArray(data);
     for (var y2 = 0; y2 < height; y2++) {
@@ -4435,121 +4478,20 @@ var gleech = (function(gleech) {
     return imgData;
   };
 
-  // Iterative radix-2 Cooley-Tukey 1D FFT (re, im length n = power of 2)
-  function fft1d(re, im, n, invert) {
-    for (var i = 1, j = 0; i < n; i++) {
-      var bit = n >> 1;
-      for (; j & bit; bit >>= 1) j ^= bit;
-      j ^= bit;
-      if (i < j) {
-        var tr = re[i]; re[i] = re[j]; re[j] = tr;
-        var ti = im[i]; im[i] = im[j]; im[j] = ti;
-      }
-    }
-    for (var len = 2; len <= n; len <<= 1) {
-      var ang = (2 * Math.PI / len) * (invert ? 1 : -1);
-      var wlenR = Math.cos(ang), wlenI = Math.sin(ang);
-      for (var i2 = 0; i2 < n; i2 += len) {
-        var wR = 1, wI = 0;
-        var half = len >> 1;
-        for (var j2 = 0; j2 < half; j2++) {
-          var uR = re[i2 + j2], uI = im[i2 + j2];
-          var k = i2 + j2 + half;
-          var vR = re[k] * wR - im[k] * wI;
-          var vI = re[k] * wI + im[k] * wR;
-          re[i2 + j2] = uR + vR;
-          im[i2 + j2] = uI + vI;
-          re[k] = uR - vR;
-          im[k] = uI - vI;
-          var nextWR = wR * wlenR - wI * wlenI;
-          wI = wR * wlenI + wI * wlenR;
-          wR = nextWR;
-        }
-      }
-    }
-    if (invert) {
-      var invN = 1 / n;
-      for (var i3 = 0; i3 < n; i3++) { re[i3] *= invN; im[i3] *= invN; }
-    }
-  }
-
-  function fft2d(re, im, pw, ph, invert) {
-    var rowR = new Float32Array(pw), rowI = new Float32Array(pw);
-    for (var y = 0; y < ph; y++) {
-      var off = y * pw;
-      rowR.set(re.subarray(off, off + pw));
-      rowI.set(im.subarray(off, off + pw));
-      fft1d(rowR, rowI, pw, invert);
-      re.set(rowR, off);
-      im.set(rowI, off);
-    }
-    var colR = new Float32Array(ph), colI = new Float32Array(ph);
-    for (var x = 0; x < pw; x++) {
-      for (var y2 = 0; y2 < ph; y2++) {
-        colR[y2] = re[y2 * pw + x];
-        colI[y2] = im[y2 * pw + x];
-      }
-      fft1d(colR, colI, ph, invert);
-      for (var y3 = 0; y3 < ph; y3++) {
-        re[y3 * pw + x] = colR[y3];
-        im[y3 * pw + x] = colI[y3];
-      }
-    }
-  }
-
   /**
    * 20. 2D Fourier Phase-Spectrum Glitch.
    * Transforms RGB channels via separable 2D Cooley-Tukey FFT and mutates Fourier phase or frequency bands.
    */
   gleech.phaseSpectrumGlitch = function phaseSpectrumGlitch(imgData, options) {
     imgData = imgData || gleech.imageData;
-    var width = imgData.width, height = imgData.height, data = imgData.data;
     var mode = getOpt(options, 'mode', 'phaseQuantize', 'phaseQuantize');
     var intensity = Math.max(1, Math.min(100, getOpt(options, 'intensity', 55, 55)));
 
-    // Use full-frame padded FFT up to 512x512, or tile by 256x256 for multi-megapixel inputs
-    var pw = 1, ph = 1;
-    while (pw < width && pw < 256) pw <<= 1;
-    while (ph < height && ph < 256) ph <<= 1;
-    if (width <= 512 && height <= 512) {
-      pw = 1; while (pw < width) pw <<= 1;
-      ph = 1; while (ph < height) ph <<= 1;
-    }
-
-    var tileW = (width <= 512 && height <= 512) ? width : pw;
-    var tileH = (width <= 512 && height <= 512) ? height : ph;
-
-    var size = pw * ph;
-    var chRe = [new Float32Array(size), new Float32Array(size), new Float32Array(size)];
-    var chIm = [new Float32Array(size), new Float32Array(size), new Float32Array(size)];
-
-    for (var ty = 0; ty < height; ty += tileH) {
-      for (var tx = 0; tx < width; tx += tileW) {
-        var bw = Math.min(tileW, width - tx);
-        var bh = Math.min(tileH, height - ty);
-
-        for (var ch = 0; ch < 3; ch++) {
-          chRe[ch].fill(0);
-          chIm[ch].fill(0);
-          for (var y = 0; y < bh; y++) {
-            for (var x = 0; x < bw; x++) {
-              chRe[ch][y * pw + x] = data[((ty + y) * width + (tx + x)) * 4 + ch];
-            }
-          }
-          // Mirror/clamp pad edges to reduce boundary wrap ringing
-          for (var yP = 0; yP < ph; yP++) {
-            var sy = yP < bh ? yP : bh - 1;
-            for (var xP = bw; xP < pw; xP++) chRe[ch][yP * pw + xP] = chRe[ch][sy * pw + (bw - 1)];
-          }
-          for (var yP2 = bh; yP2 < ph; yP2++) {
-            for (var xP2 = 0; xP2 < bw; xP2++) chRe[ch][yP2 * pw + xP2] = chRe[ch][(bh - 1) * pw + xP2];
-          }
-          fft2d(chRe[ch], chIm[ch], pw, ph, false);
-        }
-
+    applyFft2D(imgData, {
+      padClamp: true,
+      onSpectrum: function(chRe, chIm, pw, ph, size) {
         if (mode === 'channelPhaseSwap') {
-          // Preserve each channel's magnitude while cyclically swapping Fourier phase spectra (R<-G<-B)
-          var tmpPhR = new Float32Array(size), tmpPhI = new Float32Array(size);
+          var mix = intensity / 100;
           for (var i = 0; i < size; i++) {
             var m0 = Math.hypot(chRe[0][i], chIm[0][i]);
             var m1 = Math.hypot(chRe[1][i], chIm[1][i]);
@@ -4557,7 +4499,6 @@ var gleech = (function(gleech) {
             var p0 = Math.atan2(chIm[0][i], chRe[0][i]);
             var p1 = Math.atan2(chIm[1][i], chRe[1][i]);
             var p2 = Math.atan2(chIm[2][i], chRe[2][i]);
-            var mix = intensity / 100;
             var np0 = p0 * (1 - mix) + p1 * mix;
             var np1 = p1 * (1 - mix) + p2 * mix;
             var np2 = p2 * (1 - mix) + p0 * mix;
@@ -4565,59 +4506,50 @@ var gleech = (function(gleech) {
             chRe[1][i] = m1 * Math.cos(np1); chIm[1][i] = m1 * Math.sin(np1);
             chRe[2][i] = m2 * Math.cos(np2); chIm[2][i] = m2 * Math.sin(np2);
           }
-        } else {
-          var qLevels = Math.max(2, Math.round(14 - (intensity / 100) * 11));
-          var phaseStep = (Math.PI * 2) / qLevels;
-          var shiftRad = (intensity / 100) * Math.PI;
-          var notchLo = 0.08 + (intensity / 100) * 0.15;
-          var notchHi = notchLo + 0.18;
+          return;
+        }
 
-          for (var ch2 = 0; ch2 < 3; ch2++) {
-            var re = chRe[ch2], im = chIm[ch2];
-            for (var fy = 0; fy < ph; fy++) {
-              var sfy = fy <= (ph >> 1) ? fy : fy - ph;
-              for (var fx = 0; fx < pw; fx++) {
-                if (fx === 0 && fy === 0) continue; // preserve DC average brightness
-                var sfx = fx <= (pw >> 1) ? fx : fx - pw;
-                var idx = fy * pw + fx;
-                var mag = Math.hypot(re[idx], im[idx]);
-                var phase = Math.atan2(im[idx], re[idx]);
+        var qLevels = Math.max(2, Math.round(14 - (intensity / 100) * 11));
+        var phaseStep = (Math.PI * 2) / qLevels;
+        var shiftRad = (intensity / 100) * Math.PI;
+        var notchLo = 0.08 + (intensity / 100) * 0.15;
+        var notchHi = notchLo + 0.18;
 
-                if (mode === 'phaseShift') {
-                  var rNorm = Math.hypot(sfx / (pw * 0.5), sfy / (ph * 0.5));
-                  phase += shiftRad * rNorm * (ch2 - 1);
-                  re[idx] = mag * Math.cos(phase);
-                  im[idx] = mag * Math.sin(phase);
-                } else if (mode === 'magnitudeDrop') {
-                  var rNorm2 = Math.hypot(sfx / (pw * 0.5), sfy / (ph * 0.5));
-                  if (rNorm2 > notchLo && rNorm2 < notchHi) {
-                    re[idx] *= 0.05;
-                    im[idx] *= 0.05;
-                  } else if (Math.abs(sfx) === Math.abs(sfy) && mag > 0) {
-                    re[idx] *= 2.2;
-                    im[idx] *= 2.2;
-                  }
-                } else {
-                  // phaseQuantize: quantizes spectral phase angles, causing ghostly symmetry & ringing
-                  var qPhase = Math.round(phase / phaseStep) * phaseStep;
-                  re[idx] = mag * Math.cos(qPhase);
-                  im[idx] = mag * Math.sin(qPhase);
+        for (var ch = 0; ch < 3; ch++) {
+          var re = chRe[ch], im = chIm[ch];
+          for (var fy = 0; fy < ph; fy++) {
+            var sfy = fy <= (ph >> 1) ? fy : fy - ph;
+            for (var fx = 0; fx < pw; fx++) {
+              if (fx === 0 && fy === 0) continue; // preserve DC average brightness
+              var sfx = fx <= (pw >> 1) ? fx : fx - pw;
+              var idx = fy * pw + fx;
+              var mag = Math.hypot(re[idx], im[idx]);
+              var phase = Math.atan2(im[idx], re[idx]);
+
+              if (mode === 'phaseShift') {
+                var rNorm = Math.hypot(sfx / (pw * 0.5), sfy / (ph * 0.5));
+                phase += shiftRad * rNorm * (ch - 1);
+                re[idx] = mag * Math.cos(phase);
+                im[idx] = mag * Math.sin(phase);
+              } else if (mode === 'magnitudeDrop') {
+                var rNorm2 = Math.hypot(sfx / (pw * 0.5), sfy / (ph * 0.5));
+                if (rNorm2 > notchLo && rNorm2 < notchHi) {
+                  re[idx] *= 0.05;
+                  im[idx] *= 0.05;
+                } else if (Math.abs(sfx) === Math.abs(sfy) && mag > 0) {
+                  re[idx] *= 2.2;
+                  im[idx] *= 2.2;
                 }
+              } else {
+                var qPhase = Math.round(phase / phaseStep) * phaseStep;
+                re[idx] = mag * Math.cos(qPhase);
+                im[idx] = mag * Math.sin(qPhase);
               }
             }
           }
         }
-
-        for (var ch3 = 0; ch3 < 3; ch3++) {
-          fft2d(chRe[ch3], chIm[ch3], pw, ph, true);
-          for (var y2 = 0; y2 < bh; y2++) {
-            for (var x2 = 0; x2 < bw; x2++) {
-              data[((ty + y2) * width + (tx + x2)) * 4 + ch3] = chRe[ch3][y2 * pw + x2];
-            }
-          }
-        }
       }
-    }
+    });
     return imgData;
   };
 
@@ -4635,7 +4567,8 @@ var gleech = (function(gleech) {
 
     var total = width * height;
     var u32 = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
-    var luma = computeLumaFloat(data, total);
+    var sobel = computeSobelField(data, width, height);
+    var luma = sobel.luma;
     var vx = new Float32Array(total);
     var vy = new Float32Array(total);
     var smoothX = new Float32Array(total);
@@ -4643,17 +4576,11 @@ var gleech = (function(gleech) {
     var tmp = new Float32Array(total);
 
     for (var y = 0; y < height; y++) {
-      var ym = y > 0 ? y - 1 : 0, yp = y + 1 < height ? y + 1 : height - 1;
       for (var x = 0; x < width; x++) {
-        var xm = x > 0 ? x - 1 : 0, xp = x + 1 < width ? x + 1 : width - 1;
-        var gx = -luma[ym * width + xm] - 2 * luma[y * width + xm] - luma[yp * width + xm]
-                 +luma[ym * width + xp] + 2 * luma[y * width + xp] + luma[yp * width + xp];
-        var gy = -luma[ym * width + xm] - 2 * luma[ym * width + x] - luma[ym * width + xp]
-                 +luma[yp * width + xm] + 2 * luma[yp * width + x] + luma[yp * width + xp];
         var idx = y * width + x;
         var ang = Math.sin((x / 22) + Math.cos(y / 22)) * curl * 2.5;
-        vx[idx] = -gy + Math.cos(ang) * 18;
-        vy[idx] = gx + Math.sin(ang) * 18;
+        vx[idx] = -sobel.gy[idx] + Math.cos(ang) * 18;
+        vy[idx] = sobel.gx[idx] + Math.sin(ang) * 18;
       }
     }
 
@@ -5298,27 +5225,16 @@ var gleech = (function(gleech) {
     var iridescence = Math.max(0, Math.min(1, getOpt(options, 'iridescence', 0.7, 0.7)));
     var blend = Math.max(0.2, Math.min(1, getOpt(options, 'blend', 0.85, 0.85)));
 
-    var total = width * height;
-    var luma = new Float32Array(total);
-    for (var p = 0; p < total; p++) {
-      var i = p * 4;
-      luma[p] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) / 65280;
-    }
+    var sobel = computeSobelField(data, width, height, { normalize: true });
 
     // Two opposing studio lights
     var l1x = 0.55, l1y = -0.65, l1z = 0.52;
     var l2x = -0.52, l2y = 0.58, l2z = 0.62;
 
     for (var y = 0; y < height; y++) {
-      var ym = y > 0 ? y - 1 : 0, yp = y + 1 < height ? y + 1 : height - 1;
       for (var x = 0; x < width; x++) {
-        var xm = x > 0 ? x - 1 : 0, xp = x + 1 < width ? x + 1 : width - 1;
-        var gx = (luma[ym * width + xp] + 2 * luma[y * width + xp] + luma[yp * width + xp])
-               - (luma[ym * width + xm] + 2 * luma[y * width + xm] + luma[yp * width + xm]);
-        var gy = (luma[yp * width + xm] + 2 * luma[yp * width + x] + luma[yp * width + xp])
-               - (luma[ym * width + xm] + 2 * luma[ym * width + x] + luma[ym * width + xp]);
-
-        var nx = -gx * relief, ny = -gy * relief, nz = 1.0;
+        var sIdx = y * width + x;
+        var nx = -sobel.gx[sIdx] * relief, ny = -sobel.gy[sIdx] * relief, nz = 1.0;
         var invLen = 1 / Math.hypot(nx, ny, nz);
         nx *= invLen; ny *= invLen; nz *= invLen;
 
@@ -5618,28 +5534,14 @@ var gleech = (function(gleech) {
     var grain = Math.max(0, Math.min(1, getOpt(options, 'grain', 0.35, 0.35)));
 
     var total = width * height;
-    var luma = new Float32Array(total);
+    var sobel = computeSobelField(data, width, height);
     var vx = new Float32Array(total), vy = new Float32Array(total);
     var sx = new Float32Array(total), sy = new Float32Array(total);
     var tmp = new Float32Array(total);
 
     for (var p = 0; p < total; p++) {
-      var i = p * 4;
-      luma[p] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
-    }
-
-    for (var y = 0; y < height; y++) {
-      var ym = y > 0 ? y - 1 : 0, yp = y + 1 < height ? y + 1 : height - 1;
-      for (var x = 0; x < width; x++) {
-        var xm = x > 0 ? x - 1 : 0, xp = x + 1 < width ? x + 1 : width - 1;
-        var gx = -luma[ym * width + xm] - 2 * luma[y * width + xm] - luma[yp * width + xm]
-                 +luma[ym * width + xp] + 2 * luma[y * width + xp] + luma[yp * width + xp];
-        var gy = -luma[ym * width + xm] - 2 * luma[ym * width + x] - luma[ym * width + xp]
-                 +luma[yp * width + xm] + 2 * luma[yp * width + x] + luma[yp * width + xp];
-        var idx = y * width + x;
-        vx[idx] = -gy + 12;
-        vy[idx] = gx;
-      }
+      vx[p] = -sobel.gy[p] + 12;
+      vy[p] = sobel.gx[p];
     }
     boxBlurFloat(vx, sx, tmp, width, height, 2);
     boxBlurFloat(vy, sy, tmp, width, height, 2);
@@ -6074,56 +5976,9 @@ var gleech = (function(gleech) {
     var u32 = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >>> 2);
     var luma = computeLumaFloat(data, total);
 
-    var seedX = new Int32Array(cells), seedY = new Int32Array(cells);
-    var owner = new Int32Array(total);
-    owner.fill(-1);
-    for (var c = 0; c < cells; c++) {
-      seedX[c] = randFloor(width);
-      seedY[c] = randFloor(height);
-      owner[seedY[c] * width + seedX[c]] = c;
-    }
-
-    var maxDim = Math.max(width, height);
-    var step = 1; while (step * 2 < maxDim) step <<= 1;
-    var nextOwner = new Int32Array(total);
-    while (step >= 1) {
-      nextOwner.set(owner);
-      for (var y = 0; y < height; y++) {
-        for (var x = 0; x < width; x++) {
-          var pIdx = y * width + x;
-          var best = owner[pIdx];
-          var bestD = best >= 0 ? ((x - seedX[best]) * (x - seedX[best]) + (y - seedY[best]) * (y - seedY[best])) : Infinity;
-          for (var ny = -1; ny <= 1; ny++) {
-            var sy = y + ny * step;
-            if (sy < 0 || sy >= height) continue;
-            for (var nx = -1; nx <= 1; nx++) {
-              if (nx === 0 && ny === 0) continue;
-              var sx = x + nx * step;
-              if (sx < 0 || sx >= width) continue;
-              var cand = owner[sy * width + sx];
-              if (cand < 0) continue;
-              var dx = x - seedX[cand], dy = y - seedY[cand];
-              var d = dx * dx + dy * dy;
-              if (d < bestD) { bestD = d; best = cand; }
-            }
-          }
-          nextOwner[pIdx] = best;
-        }
-      }
-      owner.set(nextOwner);
-      step >>= 1;
-    }
-
-    var counts = new Int32Array(cells);
-    for (var p2 = 0; p2 < total; p2++) if (owner[p2] >= 0) counts[owner[p2]]++;
-    var offsets = new Int32Array(cells + 1);
-    for (var c2 = 0; c2 < cells; c2++) offsets[c2 + 1] = offsets[c2] + counts[c2];
-    var cellPixels = new Int32Array(total);
-    var cursor = new Int32Array(offsets);
-    for (var p3 = 0; p3 < total; p3++) {
-      var o = owner[p3];
-      if (o >= 0) cellPixels[cursor[o]++] = p3;
-    }
+    var voronoi = computeVoronoiCells(width, height, cells, 'euclidean', true);
+    var seedX = voronoi.seedX, seedY = voronoi.seedY;
+    var counts = voronoi.counts, offsets = voronoi.offsets, cellPixels = voronoi.cellPixels;
 
     var maxCell = 0;
     for (var c3 = 0; c3 < cells; c3++) if (counts[c3] > maxCell) maxCell = counts[c3];
@@ -6232,46 +6087,21 @@ var gleech = (function(gleech) {
    */
   gleech.fftHologramFilter = function fftHologramFilter(imgData, options) {
     imgData = imgData || gleech.imageData;
-    var width = imgData.width, height = imgData.height, data = imgData.data;
     var mode = getOpt(options, 'mode', 'edgeHologram', 'edgeHologram');
     var band = Math.max(0.05, Math.min(0.95, getOpt(options, 'band', 0.32, 0.32)));
 
-    var pw = 1, ph = 1;
-    while (pw < width && pw < 256) pw <<= 1;
-    while (ph < height && ph < 256) ph <<= 1;
-    if (width <= 512 && height <= 512) {
-      pw = 1; while (pw < width) pw <<= 1;
-      ph = 1; while (ph < height) ph <<= 1;
-    }
-
-    var tileW = (width <= 512 && height <= 512) ? width : pw;
-    var tileH = (width <= 512 && height <= 512) ? height : ph;
-    var size = pw * ph;
-    var re = new Float32Array(size), im = new Float32Array(size);
-
-    for (var ty = 0; ty < height; ty += tileH) {
-      for (var tx = 0; tx < width; tx += tileW) {
-        var bw = Math.min(tileW, width - tx);
-        var bh = Math.min(tileH, height - ty);
-
+    applyFft2D(imgData, {
+      padClamp: false,
+      onSpectrum: function(chRe, chIm, pw, ph, size) {
         for (var ch = 0; ch < 3; ch++) {
-          re.fill(0); im.fill(0);
-          for (var y = 0; y < bh; y++) {
-            for (var x = 0; x < bw; x++) {
-              re[y * pw + x] = data[((ty + y) * width + (tx + x)) * 4 + ch];
-            }
-          }
-          fft2d(re, im, pw, ph, false);
-
+          var re = chRe[ch], im = chIm[ch];
           if (mode === 'quadrantMirror') {
             for (var fy = 0; fy < ph; fy++) {
               for (var fx = 0; fx < pw; fx++) {
                 var idx = fy * pw + fx;
                 var mir = ((ph - fy) % ph) * pw + ((pw - fx) % pw);
-                var avgR = 0.5 * (re[idx] + re[mir]);
-                var avgI = 0.5 * (im[idx] - im[mir]);
-                re[idx] = avgR;
-                im[idx] = avgI * 1.4;
+                re[idx] = 0.5 * (re[idx] + re[mir]);
+                im[idx] = 0.5 * (im[idx] - im[mir]) * 1.4;
               }
             }
           } else if (mode === 'ringBandpass') {
@@ -6288,7 +6118,7 @@ var gleech = (function(gleech) {
               }
             }
           } else {
-            // Phase-only Fourier edge hologram: set uniform magnitude (suppresses DC dominance)
+            // Phase-only Fourier edge hologram: uniform magnitude (suppresses DC dominance)
             var magConst = Math.sqrt(size) * 42;
             for (var i = 1; i < size; i++) {
               var m = Math.hypot(re[i], im[i]);
@@ -6299,35 +6129,27 @@ var gleech = (function(gleech) {
             }
             re[0] *= 0.25; im[0] = 0;
           }
-
-          fft2d(re, im, pw, ph, true);
-
-          if (mode === 'edgeHologram') {
+        }
+      },
+      onSpatial: mode === 'edgeHologram'
+        ? function(re, data, width, pw, bw, bh, tx, ty, ch) {
             var minV = Infinity, maxV = -Infinity;
-            for (var y2 = 0; y2 < bh; y2++) {
-              for (var x2 = 0; x2 < bw; x2++) {
-                var val = re[y2 * pw + x2];
+            for (var y = 0; y < bh; y++) {
+              for (var x = 0; x < bw; x++) {
+                var val = re[y * pw + x];
                 if (val < minV) minV = val;
                 if (val > maxV) maxV = val;
               }
             }
             var span = (maxV - minV) || 1;
-            for (var y3 = 0; y3 < bh; y3++) {
-              for (var x3 = 0; x3 < bw; x3++) {
-                var norm = ((re[y3 * pw + x3] - minV) / span) * 255;
-                data[((ty + y3) * width + (tx + x3)) * 4 + ch] = norm;
-              }
-            }
-          } else {
-            for (var y4 = 0; y4 < bh; y4++) {
-              for (var x4 = 0; x4 < bw; x4++) {
-                data[((ty + y4) * width + (tx + x4)) * 4 + ch] = re[y4 * pw + x4];
+            for (var y2 = 0; y2 < bh; y2++) {
+              for (var x2 = 0; x2 < bw; x2++) {
+                data[((ty + y2) * width + (tx + x2)) * 4 + ch] = ((re[y2 * pw + x2] - minV) / span) * 255;
               }
             }
           }
-        }
-      }
-    }
+        : null
+    });
     return imgData;
   };
 
