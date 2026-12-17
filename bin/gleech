@@ -13,9 +13,12 @@
  */
 
 import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { gleech } from '../index.js';
 import { CATEGORY_META } from '../src/core/algorithm-params.js';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const algorithmCategories = gleech.categories;
@@ -49,6 +52,7 @@ Options:
 Commands:
   list                List all available algorithms grouped by category
   info <algorithm>    Show details and parameters for a specific algorithm
+  completion <shell>  Print shell completion script (bash or fish)
   help, -h, --help    Show this help message
 `);
 }
@@ -240,6 +244,45 @@ async function main() {
 
   if (args.length === 0) {
     printHelp();
+    process.exit(0);
+  }
+
+  if (args[0] === '--complete-algos') {
+    console.log(gleech.all.join('\n'));
+    process.exit(0);
+  }
+
+  if (args[0] === '--complete-params') {
+    const algo = args[1];
+    const meta = algo && gleech.commands && gleech.commands[algo];
+    if (meta && Array.isArray(meta.params)) {
+      for (const p of meta.params) {
+        const key = p.id || p.name;
+        if (!key) continue;
+        if (Array.isArray(p.options)) {
+          for (const opt of p.options) {
+            console.log(`--${key}=${opt}`);
+          }
+          if (p.default === 'auto') console.log(`--${key}=auto`);
+        } else if (p.type === 'boolean') {
+          console.log(`--${key}=true`);
+          console.log(`--${key}=false`);
+        } else {
+          console.log(`--${key}=`);
+        }
+      }
+    }
+    process.exit(0);
+  }
+
+  if (args[0] === 'completion') {
+    const shell = (args[1] || '').toLowerCase();
+    if (shell !== 'bash' && shell !== 'fish') {
+      console.error('[gleech] Error: Specify shell type: gleech completion <bash|fish>');
+      process.exit(1);
+    }
+    const compPath = resolve(__dirname, '..', 'completions', `gleech.${shell}`);
+    console.log(readFileSync(compPath, 'utf8'));
     process.exit(0);
   }
 

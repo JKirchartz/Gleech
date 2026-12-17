@@ -13,6 +13,7 @@
   },
   "files": [
     "bin",
+    "completions",
     "index.js",
     "src/core",
     "src/workers"

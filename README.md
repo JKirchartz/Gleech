@@ -31,35 +31,51 @@ When running the web app with Vite (`npm run dev` on port `3000`):
 
 ## Command-Line Interface (CLI)
 
-Run directly using `npx` (no global installation required):
+**Requirement:** Node.js **22 or later** (`engines.node: ">=22"`).
+Supports PNG, JPEG, BMP, GIF, TIFF, and ICO input/output files.
+
+### Installing the CLI
 
 ```bash
-npx gleech ditherFloydSteinberg input.jpg output.png
-```
-
-Or install globally:
-
-```bash
+# Option 1: Install globally from npm
 npm install -g gleech
+
+# Option 2: Run once without installing
+npx gleech ditherFloydSteinberg input.jpg output.png
+
+# Option 3: Install globally from a local git clone
+git clone https://github.com/jkirchartz/Glitchy3bitDither.git
+cd Glitchy3bitDither
+npm install
+npm link            # Makes the `gleech` command available globally
+
+# Or run directly from the repo without linking:
+node ./bin/gleech ditherFloydSteinberg input.jpg output.png
 ```
 
 ### CLI Syntax
 
 ```bash
-gleech <algorithm> <input> <output> [parameters...]
-gleech <input> <output> [algorithm] [parameters...]
+gleech <algorithm> <input> <output> [--param=val ...] [positionalParams...]
+gleech <input> <output> [algorithm] [--param=val ...]
+gleech list
+gleech info <algorithm>
+gleech completion <bash|fish>
 ```
+
+The CLI is quiet by default (pass `-v` or `--verbose` to print dimensions, timing, and which algorithms `theWorks` / `randomGlitch` selected). Parameters can be passed as `--name=value` flags (check `gleech info <algorithm>` for available options) or positionally in parameter order.
 
 ### CLI Commands & Options
 
 | Command / Option | Description |
 |---|---|
-| `gleech <algo> <in> <out> [params...]` | Glitches an input image using the chosen algorithm and writes to output. |
-| `gleech <in> <out> [algo] [params...]` | Convenience syntax defaulting to `theWorks` if algorithm is omitted. |
+| `gleech <algo> <in> <out> [params...]` | Glitches `<in>` using `<algo>` and writes the result to `<out>`. |
+| `gleech <in> <out> [algo] [params...]` | Convenience syntax defaulting to `theWorks` if `<algo>` is omitted. |
 | `gleech list` | Prints a categorized directory of all 128 algorithms. |
-| `gleech info <algo>` | Displays description, CLI/API syntax, and editable parameters for an algorithm. |
-| `-v, --verbose` | Enables verbose progress output (quiet by default). |
-| `-V, --version` | Outputs the current version number. |
+| `gleech info <algo>` | Displays description, CLI/API syntax, and editable parameters for `<algo>`. |
+| `gleech completion <bash\|fish>` | Prints a shell completion script for Bash or Fish. |
+| `-v, --verbose` | Prints image dimensions, timing, and chosen random presets. |
+| `-V, --version` | Outputs the current version number (`-v` alone also prints version). |
 | `-h, --help` | Displays CLI usage help. |
 
 ### CLI Examples
@@ -68,14 +84,17 @@ gleech <input> <output> [algorithm] [parameters...]
 # Direct algorithm invocation:
 gleech ditherFloydSteinberg photo.jpg dithered.png
 
+# Convenience syntax (defaults to `theWorks` when algorithm is omitted):
+gleech photo.jpg glitched.png
+
 # Full randomized multi-pass glitch with verbose logging:
 gleech theWorks photo.jpg glitched.png -v
 
-# Pixel funk with custom 8px block size parameter:
+# Pixel funk with positional parameter (blockSize=8):
 gleech pixelFunk photo.jpg funky.png 8
 
-# Voronoi crystal cell sorting with per-cell method cycling:
-gleech voronoiPixelSort photo.jpg voronoi.png
+# Named parameter flags (use `gleech info <algo>` to see all flags):
+gleech voronoiPixelSort photo.jpg voronoi.png --cells=64 --sortMethod=perCell --axis=radial
 
 # Spectral FFT hologram filter:
 gleech fftHologramFilter photo.jpg hologram.png
@@ -83,6 +102,30 @@ gleech fftHologramFilter photo.jpg hologram.png
 # List all available algorithms or inspect one:
 gleech list
 gleech info voronoiPixelSort
+```
+
+### Shell Completions (Bash & Fish)
+
+The CLI includes dynamic tab-completion for commands, all 128 algorithms, file paths, and per-algorithm `--param=val` flags (`completions/gleech.bash` and `completions/gleech.fish`).
+
+**Bash:**
+```bash
+# Load in the current shell:
+source <(gleech completion bash)
+
+# Or install persistently (Linux / macOS bash-completion):
+mkdir -p ~/.local/share/bash-completion/completions
+gleech completion bash > ~/.local/share/bash-completion/completions/gleech
+```
+
+**Fish:**
+```fish
+# Load in the current shell:
+gleech completion fish | source
+
+# Or install persistently:
+mkdir -p ~/.config/fish/completions
+gleech completion fish > ~/.config/fish/completions/gleech.fish
 ```
 
 ---
