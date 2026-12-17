@@ -378,9 +378,13 @@
         class:is-center={tile.isCenter}
         class:has-gui-open={activeTileId === tile.id}
       >
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div class="image-box" on:click={() => handleTileClick(tile)}>
+        <div
+          class="image-box"
+          role="button"
+          tabindex="0"
+          on:click={() => handleTileClick(tile)}
+          on:keydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleTileClick(tile); } }}
+        >
           <img
             src={tile.dataUrl}
             alt={tile.algorithm}
@@ -411,8 +415,14 @@
         </div>
 
         {#if activeTileId === tile.id}
-          <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div class="tile-gui-popup" on:click|stopPropagation>
+          <div
+            class="tile-gui-popup"
+            role="dialog"
+            tabindex="-1"
+            aria-label={`${tile.algorithm} parameters`}
+            on:click|stopPropagation
+            on:keydown={(e) => { if (e.key === 'Escape') activeTileId = null; }}
+          >
             <div class="tile-gui-header">
               <span class="gui-title">{tile.algorithm} dat.GUI</span>
               <button
