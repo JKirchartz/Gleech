@@ -21,7 +21,7 @@ async function getJimp() {
   if (typeof process !== 'undefined' && process.versions && process.versions.node) {
     if (!jimpModule) {
       const mod = await import('jimp');
-      jimpModule = mod.default || mod;
+      jimpModule = mod.Jimp || mod.default || mod;
     }
     return jimpModule;
   }
@@ -62,17 +62,31 @@ function decorateJimpImage(image) {
     return image;
   };
 
-  // Promise-based file export helper
-  if (!image.writeAsync) {
-    image.writeAsync = function(path) {
-      return new Promise((resolve, reject) => {
-        image.write(path, (err) => {
-          if (err) reject(err);
-          else resolve(image);
-        });
-      });
+  // Normalize write() and writeAsync() across Jimp v2 (Promise-based) and legacy callback callers
+  const origWrite = typeof image.write === 'function' ? image.write.bind(image) : null;
+  if (origWrite) {
+    image.write = function(path, optionsOrCallback, maybeCallback) {
+      const cb = typeof optionsOrCallback === 'function'
+        ? optionsOrCallback
+        : (typeof maybeCallback === 'function' ? maybeCallback : null);
+      const opts = typeof optionsOrCallback === 'function' ? undefined : optionsOrCallback;
+      const result = opts !== undefined ? origWrite(path, opts) : origWrite(path);
+      const promise = Promise.resolve(result).then(() => image);
+      if (cb) {
+        promise.then(() => cb(null, image), err => cb(err));
+        return image;
+      }
+      return promise;
     };
   }
+
+  image.writeAsync = function(path, options) {
+    if (!image.write) {
+      return Promise.reject(new Error('Jimp image instance has no write() method.'));
+    }
+    return Promise.resolve(image.write(path, options)).then(() => image);
+  };
+
   return image;
 }
 
