@@ -50,7 +50,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/jkirchartz/Glitchy3bitDither.git"
+    "url": "git+https://github.com/jkirchartz/Gleech.git"
   },
   "keywords": [
     "glitch",
@@ -60,9 +60,9 @@
   ],
   "license": "GPL-3.0",
   "bugs": {
-    "url": "https://github.com/jkirchartz/Glitchy3bitDither/issues"
+    "url": "https://github.com/jkirchartz/Gleech/issues"
   },
-  "homepage": "https://github.com/jkirchartz/Glitchy3bitDither#readme",
+  "homepage": "https://github.com/jkirchartz/Gleech#readme",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",

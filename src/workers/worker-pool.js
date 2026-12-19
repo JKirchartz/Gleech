@@ -111,7 +111,11 @@ class GlitchWorkerPool {
 
     const idx = this.workers.indexOf(worker);
     if (idx !== -1) {
-      try { worker.terminate(); } catch (e) {}
+      try {
+        worker.terminate();
+      } catch (terminateErr) {
+        console.warn('Failed to terminate faulted worker:', terminateErr);
+      }
       this.workers.splice(idx, 1);
       const freeIdx = this.freeWorkers.indexOf(worker);
       if (freeIdx !== -1) this.freeWorkers.splice(freeIdx, 1);
@@ -123,7 +127,9 @@ class GlitchWorkerPool {
         replacement.onerror = (e) => this.handleWorkerError(replacement, e);
         this.workers.push(replacement);
         this.freeWorkers.push(replacement);
-      } catch (e) {}
+      } catch (spawnErr) {
+        console.warn('Failed to spawn replacement worker:', spawnErr);
+      }
     }
 
     // Prevent queued tasks from hanging forever if all workers died and cannot respawn
@@ -272,7 +278,11 @@ class GlitchWorkerPool {
    */
   terminate() {
     for (const w of this.workers) {
-      try { w.terminate(); } catch (e) {}
+      try {
+        w.terminate();
+      } catch (terminateErr) {
+        console.warn('Failed to terminate worker during pool shutdown:', terminateErr);
+      }
     }
     this.workers = [];
     this.freeWorkers = [];

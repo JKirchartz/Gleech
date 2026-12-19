@@ -1,6 +1,6 @@
 # Gleech
 
-Universal image glitching and 3-bit dithering engine for **Node.js CLI & scripts** and **Web Browsers** — a modernized fork of [Glitchy3bitDither](https://github.com/jkirchartz/Glitchy3bitdither).
+Universal image glitching and 3-bit dithering engine for **Node.js CLI & scripts** and **Web Browsers** — a modernized fork of [Glitchy3bitDither](https://github.com/JKirchartz/Glitchy3bitdither/).
 
 Gleech is an aleatoric image mutation suite featuring **128 algorithms** across **9 categories**: procedural pixel sorting, Voronoi tessellation, FFT/Radon/Haar spectral corruption, reaction-diffusion & cellular automata databending, ordered/error-diffusion/blue-noise dithering, analog CRT/VHS/NTSC tracking emulation, digital broadcast artifacts, non-Euclidean geometry warps, and perceptual color shifts. Run it directly from the terminal, chain filters in Node.js scripts, or embed the zero-dependency core engine in browser apps with Web Workers and `OffscreenCanvas`.
 
@@ -44,8 +44,8 @@ npm install -g gleech
 npx gleech ditherFloydSteinberg input.jpg output.png
 
 # Option 3: Install globally from a local git clone
-git clone https://github.com/jkirchartz/Glitchy3bitDither.git
-cd Glitchy3bitDither
+git clone https://github.com/jkirchartz/Gleech.git
+cd Gleech
 npm install
 npm link            # Makes the `gleech` command available globally
 
@@ -388,5 +388,6 @@ Gleech supports GitHub Pages deployment via `.github/workflows/deploy.yml`:
 ## License & Credits
 
 - Based on Nolan Caudill's [3bitdither](https://github.com/mncaudill/3bitdither) (MIT License).
-- Extended, modernized, and maintained by [JKirchartz](https://github.com/jkirchartz/Glitchy3bitdither).
+- Forked from [Glitchy3bitDither](https://github.com/JKirchartz/Glitchy3bitdither/).
+- Extended, modernized, and maintained in [Gleech](https://github.com/JKirchartz/Gleech) by JKirchartz.
 - Distributed under the terms of the **GPL 3.0** license.

@@ -349,8 +349,8 @@ export function bmpToImageData(bmpBytes, targetWidth, targetHeight) {
   if (typeof ImageData !== 'undefined') {
     try {
       return new ImageData(rgba, w, h);
-    } catch (e) {
-      // Fallback in case of restricted environments
+    } catch (err) {
+      console.warn('ImageData constructor failed in bmpToImageData, returning plain buffer:', err);
     }
   }
 

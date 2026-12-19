@@ -166,6 +166,14 @@ html, body {
     transition: background-color 0.2s ease, color 0.2s ease;
     min-height: 100vh;
 }
+body {
+    display: flex;
+    flex-direction: column;
+}
+main {
+    flex: 1 0 auto;
+    width: 100%;
+}
 
 /* ========================================================
    HIGH-VISIBILITY HEADER & NAVIGATION
@@ -977,6 +985,14 @@ body#Documentation main p {
   color: var(--text-muted);
   margin-bottom: 1em;
 }
+.lead a {
+  color: var(--heading-secondary);
+  text-decoration: underline;
+  font-weight: 600;
+}
+.lead a:hover {
+  color: var(--text-heading);
+}
 .quick-badges {
   display: flex;
   flex-wrap: wrap;
@@ -1431,5 +1447,28 @@ body#Documentation main p {
 .btn-mini-copy:hover {
   background: var(--btn-hover-bg);
   color: var(--btn-hover-color);
+}
+.site-footer {
+  width: 100%;
+  background: var(--bg-header);
+  color: var(--header-nav-color);
+  border-top: 2px solid var(--amber);
+  padding: 0.9em 1.2em;
+  text-align: center;
+  font-size: 0.9em;
+  margin-top: 2em;
+}
+.site-footer p {
+  margin: 0 auto;
+  max-width: 960px;
+  line-height: 1.5;
+}
+.site-footer a {
+  color: var(--header-btn-color);
+  text-decoration: underline;
+  font-weight: 600;
+}
+.site-footer a:hover {
+  color: var(--white);
 }
 

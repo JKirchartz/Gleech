@@ -23,7 +23,6 @@ import {
 
 var gleech = (function(gleech) {
   'use strict';
-  var imageData, originalImageData;
 
   /**
    * Algorithm categories grouping all glitch filters (derived from algorithmParams).
@@ -1255,7 +1254,7 @@ var gleech = (function(gleech) {
       width = imageData.width,
       height = imageData.height;
     var copy = new Uint8ClampedArray(data);
-    var rolls = Math.max(1, Math.round(getOpt(options, 'rolls', null, 1)));
+    getOpt(options, 'rolls', null, 1);
     var rollOffset = randRange(2, height - 2);
     var rollStart = randFloor(Math.max(1, width - 8));
     var rollWidth = randRange(4, Math.max(6, Math.floor(width / 2)));
@@ -1960,8 +1959,8 @@ var gleech = (function(gleech) {
     var width = imageData.width,
       height = imageData.height,
       data = imageData.data,
-      blockSize = Math.max(4, Math.round(getOpt(options, 'blockSize', null, 8))),
-      chromaShift = getOpt(options, 'chromaShift', null, true);
+      blockSize = Math.max(4, Math.round(getOpt(options, 'blockSize', null, 8)));
+    getOpt(options, 'chromaShift', null, true);
     for (var by = 0; by < height; by += blockSize) {
       for (var bx = 0; bx < width; bx += blockSize) {
         if (Math.random() < 0.65) {
@@ -2910,8 +2909,6 @@ var gleech = (function(gleech) {
     var cy = (height - 1) * 0.5;
     var maxR = Math.hypot(cx, cy) || 1;
     var dispScale = (strength / 100) * 0.35;
-
-    var cosT = Math.cos(twist), sinT = Math.sin(twist);
 
     for (var y = 0; y < height; y++) {
       var dy = y - cy;
@@ -3965,7 +3962,6 @@ var gleech = (function(gleech) {
 
     // Exponentially decaying weights across the trailing history queue
     var weights = new Float32Array(qLen);
-    var mRatio = Math.exp(Math.log(16) / (qLen - 1));
     var wSum = 0;
     for (var q = 0; q < qLen; q++) {
       weights[q] = Math.exp(Math.log(16) * (q / (qLen - 1)));
@@ -5901,7 +5897,7 @@ var gleech = (function(gleech) {
    */
   gleech.oklchHarmonizer = function oklchHarmonizer(imgData, options) {
     imgData = imgData || gleech.imageData;
-    var width = imgData.width, height = imgData.height, data = imgData.data;
+    var data = imgData.data;
     var harmony = getOpt(options, 'harmony', 'triadic', 'triadic');
     var baseHueDeg = getOpt(options, 'baseHue', 25, 25);
     var chromaBoost = Math.max(0.2, getOpt(options, 'chromaBoost', 1.45, 1.45));

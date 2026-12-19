@@ -14,8 +14,7 @@
  * - Classification as deterministic vs stochastic
  */
 
-import { gleech, algorithmParams } from '../index.js';
-import { resolve } from 'path';
+import { gleech } from '../index.js';
 
 /**
  * Synthesizes a four-quadrant calibration test pattern:
@@ -355,8 +354,9 @@ export async function runTestRig(options = {}) {
         if (!oddInput.data || oddInput.data.length !== 37 * 23 * 4) {
           oddStridePassed = false;
         }
-      } catch {
+      } catch (err) {
         oddStridePassed = false;
+        console.warn(`[test-rig] ${algo} threw on odd-stride (37x23) input:`, err);
       }
 
       console.log = origLog; // Restore console.log

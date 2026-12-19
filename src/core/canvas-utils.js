@@ -12,9 +12,7 @@ import {
   databend,
   detectFormat,
   corruptJpegEntropy,
-  glitchBmpStride,
-  imageDataToBmp,
-  bmpToImageData
+  glitchBmpStride
 } from './databend.js';
 
 let activePreImportTechnique = 'none';
@@ -65,7 +63,8 @@ export function ensureImageData(imgData, width, height) {
   if (typeof ImageData !== 'undefined') {
     try {
       return new ImageData(rawData, w, h);
-    } catch (e) {
+    } catch (err) {
+      console.warn('ImageData constructor failed, falling back to canvas createImageData:', err);
       if (typeof document !== 'undefined') {
         const dummyCanvas = document.createElement('canvas');
         const dummyCtx = dummyCanvas.getContext('2d');
@@ -350,7 +349,9 @@ export function resultToDataUrl(result, { closeBitmap = true } = {}) {
     if (closeBitmap && bitmap && typeof bitmap.close === 'function') {
       try {
         bitmap.close();
-      } catch (_) {}
+      } catch (err) {
+        console.warn('Failed to close ImageBitmap:', err);
+      }
       result.bitmap = null;
     }
   }

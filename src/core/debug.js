@@ -58,7 +58,9 @@ export function isDebug() {
         // ?debug (val === "") or truthy values (?debug=true, ?debug=1, etc.)
         return true;
       }
-    } catch (_) {}
+    } catch (err) {
+      nativeConsole.warn('[Gleech] Failed to parse URL search parameters for debug flag:', err);
+    }
   }
 
   // 3. URL hash fragment (#debug, #debug=true, #/debug, etc.)
@@ -80,7 +82,9 @@ export function isDebug() {
       if (s === 'true' || s === '1' || s === 'on') return true;
       if (s === 'false' || s === '0' || s === 'off') return false;
     }
-  } catch (_) {}
+  } catch (err) {
+    nativeConsole.warn('[Gleech] Unable to access web storage for debug flag:', err);
+  }
 
   return false;
 }
@@ -138,7 +142,9 @@ export function initDebug() {
       } else {
         localStorage.removeItem('debug');
       }
-    } catch (_) {}
+    } catch (err) {
+      nativeConsole.warn('[Gleech] Unable to persist debug flag to localStorage:', err);
+    }
     window.DEBUG = enabled;
     applyDebugMode(enabled);
     return enabled;

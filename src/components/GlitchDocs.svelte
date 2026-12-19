@@ -111,7 +111,11 @@
 <div class="docs-wrapper">
   <div class="docs-hero">
     <h1>Gleech Documentation</h1>
-    <p class="lead">Universal image glitching and 3-bit dithering engine for <strong>Node.js CLI &amp; scripts</strong> and <strong>Web Browsers</strong>.</p>
+    <p class="lead">
+      Universal image glitching and 3-bit dithering engine for <strong>Node.js CLI &amp; scripts</strong> and <strong>Web Browsers</strong> — a modernized fork of
+      <a href="https://github.com/JKirchartz/Glitchy3bitdither/" target="_blank" rel="noreferrer">Glitchy3bitDither</a>
+      (based on <a href="https://github.com/mncaudill/3bitdither" target="_blank" rel="noreferrer">3bitdither</a>).
+    </p>
     
     <div class="quick-badges">
       <span class="badge">Node.js CLI &amp; API</span>

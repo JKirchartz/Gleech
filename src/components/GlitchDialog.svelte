@@ -61,7 +61,7 @@
     </p>
     <p>Check out some curated images at <a href="http://glitches.jkirchartz.com/" target="_blank" rel="noreferrer">glitches.jkirchartz.com</a></p>
     <p>This runs completely client-side, using the FileReader, canvas, OffscreenCanvas, and Web Worker APIs; your image is never uploaded to any server. You can right-click and save the result of the processing.</p>
-    <p>A modernized fork of <a href="https://github.com/jkirchartz/Glitchy3bitdither" target="_blank" rel="noreferrer">Glitchy3bitDither</a> by JKirchartz, originally based on Nolan Caudill's <a href="https://github.com/mncaudill/3bitdither" target="_blank" rel="noreferrer">3bitdither</a>.</p>
+    <p><a href="https://github.com/JKirchartz/Gleech" target="_blank" rel="noreferrer">Gleech</a> is a modernized fork of <a href="https://github.com/JKirchartz/Glitchy3bitdither/" target="_blank" rel="noreferrer">Glitchy3bitDither</a> by JKirchartz, originally based on Nolan Caudill's <a href="https://github.com/mncaudill/3bitdither" target="_blank" rel="noreferrer">3bitdither</a>.</p>
     <!-- svelte-ignore a11y-invalid-attribute -->
     <a href="#" id="close_btn" on:click|preventDefault={close}>×</a>
   </span>
