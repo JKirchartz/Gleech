@@ -30,12 +30,7 @@
     }
   ],
   "dependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.0",
-    "commander": "^2.11.0",
-    "dat.gui": "^0.7.9",
-    "jimp": "^2.3.1",
-    "svelte": "^5.57.0",
-    "vite": "^8.2.2"
+    "jimp": "^2.3.1"
   },
   "engines": {
     "node": ">=22"
@@ -65,8 +60,12 @@
   "homepage": "https://github.com/jkirchartz/Gleech#readme",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.0",
+    "dat.gui": "^0.7.9",
     "eslint": "^10.17.0",
     "eslint-plugin-svelte": "^3.24.1",
-    "globals": "^17.15.0"
+    "globals": "^17.15.0",
+    "svelte": "^5.57.0",
+    "vite": "^8.2.2"
   }
 }
