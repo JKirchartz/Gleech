@@ -5,7 +5,7 @@
   "type": "module",
   "main": "index.js",
   "bin": {
-    "gleech": "./bin/gleech"
+    "gleech": "bin/gleech"
   },
   "exports": {
     ".": "./index.js",
@@ -45,7 +45,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jkirchartz/Gleech.git"
+    "url": "git+https://github.com/JKirchartz/Gleech.git"
   },
   "keywords": [
     "glitch",
@@ -55,9 +55,9 @@
   ],
   "license": "GPL-3.0",
   "bugs": {
-    "url": "https://github.com/jkirchartz/Gleech/issues"
+    "url": "https://github.com/JKirchartz/Gleech/issues"
   },
-  "homepage": "https://github.com/jkirchartz/Gleech#readme",
+  "homepage": "https://github.com/JKirchartz/Gleech#readme",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
