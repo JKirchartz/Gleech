@@ -16,10 +16,10 @@ jobs:
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -32,8 +32,8 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Upgrade npm for OIDC Trusted Publishing
+      - name: Upgrade npm for OIDC staged publishing
         run: npm install -g npm@11
 
-      - name: Publish to npm
-        run: npm publish --access public --loglevel=verbose
+      - name: Stage release on npm
+        run: npm stage publish --access public --loglevel=verbose
